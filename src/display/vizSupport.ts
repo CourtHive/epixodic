@@ -1,4 +1,4 @@
-import { tools } from 'tods-competition-factory';
+import { tools } from 'competition-factory';
 
 /**
  * Stub for the game-visualization support check removed from @courthive/scoring-visualizations.
