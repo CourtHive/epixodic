@@ -1,4 +1,4 @@
-import { scoreGovernor } from 'tods-competition-factory';
+import { scoreGovernor } from 'competition-factory';
 
 const { generateTieMatchUpScore } = scoreGovernor;
 import { buildBoltHistoryDocument } from '../../services/messaging/buildBoltHistoryDocument';

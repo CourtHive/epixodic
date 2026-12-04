@@ -1,4 +1,4 @@
-import { scoreGovernor, participantTypes, participantRoles, matchUpTypes, version as factoryVersion } from 'tods-competition-factory';
+import { scoreGovernor, participantTypes, participantRoles, matchUpTypes, version as factoryVersion } from 'competition-factory';
 import { buildEpisodes } from '@courthive/scoring-visualizations';
 import { browserStorage } from '../state/browserStorage';
 import { nextServer } from '../engine/scoringInputs';
@@ -9,7 +9,7 @@ const { INDIVIDUAL } = participantTypes;
 const { COMPETITOR } = participantRoles;
 const { SINGLES } = matchUpTypes;
 
-console.log('[env] tods-competition-factory version:', factoryVersion());
+console.log('[env] competition-factory version:', factoryVersion());
 
 // Event handler flags set during addPoint/undo/redo (consumed by classAction)
 export const engineEvents = {

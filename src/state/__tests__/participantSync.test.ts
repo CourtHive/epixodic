@@ -2,7 +2,7 @@
 import { expectRenderedAsText, resetXssProbe, XSS_PAYLOAD } from '../../__tests__/helpers/xssProbe';
 import { env, getParticipantNames, resetEngine, updateParticipant } from '../env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { scoreGovernor } from 'tods-competition-factory';
+import { scoreGovernor } from 'competition-factory';
 
 const { openMock } = vi.hoisted(() => ({ openMock: vi.fn() }));
 

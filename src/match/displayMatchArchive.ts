@@ -3,7 +3,7 @@ import { setCurrentMatchUpId } from '../state/matchContext';
 import { browserStorage } from '../state/browserStorage';
 import { renderMatchUp, cModal } from 'courthive-components';
 import { matchPath } from '../router/routes';
-import { tools } from 'tods-competition-factory';
+import { tools } from 'competition-factory';
 import { env, resetEngine, definePlayer } from '../state/env';
 
 function getArchiveComposition(matchData?: any) {
