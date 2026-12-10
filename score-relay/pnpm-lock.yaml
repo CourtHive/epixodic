@@ -192,8 +192,8 @@ importers:
         specifier: ^1.6.5
         version: 1.22.0(debug@4.4.3)
       competition-factory:
-        specifier: 8.0.0
-        version: 8.0.0
+        specifier: 8.0.1
+        version: 8.0.1
       pg:
         specifier: ^8.13.1
         version: 8.23.1
@@ -563,8 +563,8 @@ packages:
     resolution: {integrity: sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==}
     engines: {node: '>= 0.8'}
 
-  competition-factory@8.0.0:
-    resolution: {integrity: sha512-ETHnhjwmctnQj/wv/8RlDYyZSq8Z/2PN4HToUjEeXGRxoj5Xst60cwL3I8QDBode2drErDDBmA2JSEvxGXj+Iw==}
+  competition-factory@8.0.1:
+    resolution: {integrity: sha512-xptIqn7lzGwCqzJkq6n41pneki1c4HD7FFikGdq1OoRaTGfNwmDanwnd7RJirPLTtgfmsXvUTr4vOuJpDc17RA==}
     engines: {node: '>=24'}
 
   cookie@0.7.2:
@@ -1259,7 +1259,7 @@ snapshots:
     dependencies:
       delayed-stream: 1.0.0
 
-  competition-factory@8.0.0: {}
+  competition-factory@8.0.1: {}
 
   cookie@0.7.2: {}
 
