@@ -1,5 +1,5 @@
 import { runScoringAction, type ScoringActionResult } from '../../engine/scoringInputs';
-import { scoreGovernor } from 'tods-competition-factory';
+import { scoreGovernor } from 'competition-factory';
 
 const { ScoringEngine } = scoreGovernor;
 

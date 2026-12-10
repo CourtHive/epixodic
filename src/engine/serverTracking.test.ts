@@ -9,7 +9,7 @@
  * `swapServer()` / `resetButtons()` display updates) returns the correct side.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { scoreGovernor } from 'tods-competition-factory';
+import { scoreGovernor } from 'competition-factory';
 
 const { ScoringEngine } = scoreGovernor;
 

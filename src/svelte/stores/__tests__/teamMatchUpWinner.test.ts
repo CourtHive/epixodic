@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // The standard (non-INTENNSE) path asks the factory for the tie score; the
 // sequence of results it returns is set per test.
 const { tieResults } = vi.hoisted(() => ({ tieResults: [] as any[] }));
-vi.mock('tods-competition-factory', () => ({
+vi.mock('competition-factory', () => ({
   scoreGovernor: { generateTieMatchUpScore: () => tieResults.shift() ?? {} },
 }));
 vi.mock('../../../state/browserStorage', () => ({ browserStorage: { get: () => undefined, set: () => {} } }));
