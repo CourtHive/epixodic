@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.0.0](https://github.com/CourtHive/epixodic/compare/score-relay-v0.8.10...score-relay-v1.0.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* migrate to competition-factory 8.0.0 ([#602](https://github.com/CourtHive/epixodic/issues/602))
+
+### Features
+
+* migrate to competition-factory 8.0.0 ([#602](https://github.com/CourtHive/epixodic/issues/602)) ([dfcbdcd](https://github.com/CourtHive/epixodic/commit/dfcbdcd9b9d27872efe8c8f7292c041517b2884e))
+
+
+### Bug Fixes
+
+* **relay:** log a tracker missing-token refusal on stdout ([#608](https://github.com/CourtHive/epixodic/issues/608)) ([dcbca4e](https://github.com/CourtHive/epixodic/commit/dcbca4eed04e0334549003600200737342e415c3))
+
 ## [0.8.10](https://github.com/CourtHive/epixodic/compare/score-relay-v0.8.9...score-relay-v0.8.10) (2026-11-28)
 
 
