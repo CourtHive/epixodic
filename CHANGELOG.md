@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/CourtHive/epixodic/compare/v3.0.0...v3.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** update competition-factory to 8.0.1 ([#618](https://github.com/CourtHive/epixodic/issues/618)) ([7f14bc1](https://github.com/CourtHive/epixodic/commit/7f14bc1443a03f6b629f947b3fabdf033ab54c2c))
+
 ## [3.0.0](https://github.com/CourtHive/epixodic/compare/v2.9.11...v3.0.0) (2026-12-10)
 
 
