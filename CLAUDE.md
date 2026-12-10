@@ -110,7 +110,7 @@ src/
 | `svelte` | UI framework (v5 with runes) |
 | `@courthive/scoring-visualizations` | D3 match visualization charts |
 | `courthive-components` | Shared CourtHive UI components |
-| `tods-competition-factory` | TODS types and tournament engine |
+| `competition-factory` | TODS types and tournament engine |
 | `d3` | Additional charting |
 | `navigo` | Client-side routing |
 | `socket.io-client` | Real-time score-relay communication |

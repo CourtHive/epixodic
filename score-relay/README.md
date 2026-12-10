@@ -20,8 +20,8 @@ pnpm dev          # Watch mode on port 8384
 For local development with a linked factory:
 ```bash
 # Replace the published dep with a local link
-pnpm remove tods-competition-factory
-pnpm add tods-competition-factory@link:../../../CourtHive/factory
+pnpm remove competition-factory
+pnpm add competition-factory@link:../../../CourtHive/factory
 ```
 
 ## Testing

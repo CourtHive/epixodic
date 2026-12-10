@@ -1,4 +1,4 @@
-import { governors, tools } from 'tods-competition-factory';
+import { governors, tools } from 'competition-factory';
 import axios from 'axios';
 
 // constants and types

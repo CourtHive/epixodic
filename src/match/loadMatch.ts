@@ -3,7 +3,7 @@ import { loadDetails, stateChangeEvent, updateScore } from '../display/displayUp
 import { setCurrentMatchUpId } from '../state/matchContext';
 import { browserStorage } from '../state/browserStorage';
 import { defineActionEvents } from '../events/events';
-import { tools } from 'tods-competition-factory';
+import { tools } from 'competition-factory';
 import { isJSON } from '../utils/utilities';
 
 function initializeLegacyMatch(match_data: any) {

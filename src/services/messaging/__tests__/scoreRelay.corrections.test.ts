@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { scoreGovernor } from 'tods-competition-factory';
+import { scoreGovernor } from 'competition-factory';
 
 // What reaches the tracker socket when the scorer's point array changes. The
 // relay appends a `point` and replaces the stored history on `correctPoints`,

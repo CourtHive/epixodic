@@ -6,7 +6,7 @@
  *
  * Each call generates fresh UUIDs so multiple demos can coexist.
  */
-import { tools } from 'tods-competition-factory';
+import { tools } from 'competition-factory';
 
 const SINGLES_FORMAT = 'SET2XA-S:T10';
 const DOUBLES_FORMAT = 'SET1A-S:T10';
