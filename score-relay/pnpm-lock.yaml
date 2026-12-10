@@ -191,6 +191,9 @@ importers:
       axios:
         specifier: ^1.6.5
         version: 1.21.1(debug@4.4.3)
+      competition-factory:
+        specifier: 8.0.0
+        version: 8.0.0
       pg:
         specifier: ^8.13.1
         version: 8.23.1
@@ -200,9 +203,6 @@ importers:
       socket.io-client:
         specifier: 4.8.4
         version: 4.8.4
-      tods-competition-factory:
-        specifier: 7.51.0
-        version: 7.51.0
     devDependencies:
       '@types/node':
         specifier: ^26.0.0
@@ -582,6 +582,10 @@ packages:
     resolution: {integrity: sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==}
     engines: {node: '>= 0.8'}
 
+  competition-factory@8.0.0:
+    resolution: {integrity: sha512-ETHnhjwmctnQj/wv/8RlDYyZSq8Z/2PN4HToUjEeXGRxoj5Xst60cwL3I8QDBode2drErDDBmA2JSEvxGXj+Iw==}
+    engines: {node: '>=24'}
+
   cookie@0.7.2:
     resolution: {integrity: sha512-yki5XnKuf750l50uGTllt6kKILY4nQ1eNIQatoXEByZ5dWgnKqbnqmTrBE5B4N7lrMJKQ2ytWMiTO2o0v6Ew/w==}
     engines: {node: '>= 0.6'}
@@ -927,10 +931,6 @@ packages:
   tinyglobby@0.2.17:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
-
-  tods-competition-factory@7.51.0:
-    resolution: {integrity: sha512-8fDxHo7OwY3W0O+xmCqwxFt6ZlXXEGk/oXfLJIuHR73DnBK7N/7IuzgYqHXrCbExf28/i2DbLieLo8pGfBlJMA==}
-    engines: {node: '>=24'}
 
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
@@ -1310,6 +1310,8 @@ snapshots:
     dependencies:
       delayed-stream: 1.0.0
 
+  competition-factory@8.0.0: {}
+
   cookie@0.7.2: {}
 
   cors@2.8.6:
@@ -1675,8 +1677,6 @@ snapshots:
     dependencies:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
-
-  tods-competition-factory@7.51.0: {}
 
   tslib@2.9.1:
     optional: true
