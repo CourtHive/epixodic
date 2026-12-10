@@ -10,7 +10,7 @@ import { registerDefaultSkins } from './scoring';
 import { registerDefaultProfiles } from './decorations';
 import { cModal } from 'courthive-components';
 import clipboard from 'clipboard';
-import { tools } from 'tods-competition-factory';
+import { tools } from 'competition-factory';
 
 export function init() {
   registerDefaultSkins();

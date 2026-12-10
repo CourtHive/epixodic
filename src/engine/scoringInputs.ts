@@ -1,7 +1,7 @@
 /**
  * What the classic scorer's game, set and server controls send to the factory ScoringEngine.
  *
- * Since tods-competition-factory 7.16.0 the engine judges every input by the rule of the segment it
+ * Since factory 7.16.0 the engine judges every input by the rule of the segment it
  * lands in (scoring spec § 2, CA 2026-10-18):
  * - a game in a tiebreak-only segment wins that segment 1-0;
  * - a set total is judged by its segment's rule, and a total entered while a set is in play closes
