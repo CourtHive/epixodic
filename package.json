@@ -68,11 +68,11 @@
     "@courthive/competition-catalogue": "^0.1.0",
     "@courthive/scoring-visualizations": "^1.0.0",
     "axios": "^1.6.5",
-    "courthive-components": "8.0.0",
+    "courthive-components": "8.1.0",
     "d3": "^7.9.0",
     "jwt-decode": "^4.0.0",
     "navigo": "^8.11.1",
     "svelte": "^5.53.6",
-    "competition-factory": "8.0.1"
+    "competition-factory": "8.1.0"
   }
 }
