@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.1.0](https://github.com/CourtHive/epixodic/compare/v3.0.2...v3.1.0) (2026-12-13)
+
+
+### Features
+
+* **score-relay:** emit chat reads and deletions AMS recorded ([#633](https://github.com/CourtHive/epixodic/issues/633)) ([f14812b](https://github.com/CourtHive/epixodic/commit/f14812b746bff2617485ae06b09c6a75708fd006))
+
+
+### Bug Fixes
+
+* **deps:** update competition-factory to 8.1.1 ([#629](https://github.com/CourtHive/epixodic/issues/629)) ([9a14ca9](https://github.com/CourtHive/epixodic/commit/9a14ca959bc2829b9417f9c35e873cc761c0a9e9))
+* **deps:** update competition-factory to 8.2.0 ([#634](https://github.com/CourtHive/epixodic/issues/634)) ([21b2fbc](https://github.com/CourtHive/epixodic/commit/21b2fbccf3d4872127c8b830f21bbfa7af93f118))
+* **deps:** update courthive-components to 8.3.0 ([#632](https://github.com/CourtHive/epixodic/issues/632)) ([fb6eae4](https://github.com/CourtHive/epixodic/commit/fb6eae4b9628ccb1cf0b5dfb1483979c268b9b9a))
+
+
+### Documentation
+
+* **readme:** point agents and integrators to the factory skills ([#630](https://github.com/CourtHive/epixodic/issues/630)) ([f17f8fb](https://github.com/CourtHive/epixodic/commit/f17f8fb4b8a8201e9c3f065105ea112201714a6a))
+
 ## [3.0.2](https://github.com/CourtHive/epixodic/compare/v3.0.1...v3.0.2) (2026-12-11)
 
 
