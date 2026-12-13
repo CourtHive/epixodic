@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0](https://github.com/CourtHive/epixodic/compare/score-relay-v1.0.2...score-relay-v1.1.0) (2026-12-13)
+
+
+### Features
+
+* **score-relay:** emit chat reads and deletions AMS recorded ([#633](https://github.com/CourtHive/epixodic/issues/633)) ([f14812b](https://github.com/CourtHive/epixodic/commit/f14812b746bff2617485ae06b09c6a75708fd006))
+
+
+### Bug Fixes
+
+* **deps:** update competition-factory to 8.1.1 ([#629](https://github.com/CourtHive/epixodic/issues/629)) ([9a14ca9](https://github.com/CourtHive/epixodic/commit/9a14ca959bc2829b9417f9c35e873cc761c0a9e9))
+* **deps:** update competition-factory to 8.2.0 ([#634](https://github.com/CourtHive/epixodic/issues/634)) ([21b2fbc](https://github.com/CourtHive/epixodic/commit/21b2fbccf3d4872127c8b830f21bbfa7af93f118))
+
 ## [1.0.2](https://github.com/CourtHive/epixodic/compare/score-relay-v1.0.1...score-relay-v1.0.2) (2026-12-11)
 
 
