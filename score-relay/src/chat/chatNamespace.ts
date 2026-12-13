@@ -43,9 +43,19 @@ export interface PublishedChatMessage {
   tournamentName?: string;
 }
 
+/**
+ * A read or a deletion AMS recorded (Mentat planning/CHAT_READ_RECEIPTS_AND_DELETION.md). A `read` with `seq: null`
+ * withdraws the reader: they turned their read receipts off.
+ */
+export type PublishedChatEvent =
+  | { type: 'read'; tournamentId: string; readerId: string; name: string; seq: number | null }
+  | { type: 'deleted'; tournamentId: string; seq: number };
+
 export interface ChatDelivery {
   /** Emit one stored message to its tournament's room, and to the admin room. */
   publish: (message: PublishedChatMessage) => void;
+  /** Emit a read (`chatRead`) to its tournament's room; a deletion (`chatDeleted`) to it and to the admin room. */
+  event: (event: PublishedChatEvent) => void;
 }
 
 /**
@@ -145,6 +155,17 @@ export function attachChatNamespace(opts: {
       const { providerId, providerAbbr, tournamentName, ...wire } = message;
       ns.to(tournamentRoom(message.tournamentId)).emit('chatMessage', wire);
       ns.to(ADMIN_ROOM).emit('adminChatFeed', { ...wire, providerId, providerAbbr, tournamentName });
+    },
+    event: (event) => {
+      const room = tournamentRoom(event.tournamentId);
+      if (event.type === 'read') {
+        const { tournamentId, readerId, name, seq } = event;
+        ns.to(room).emit('chatRead', { tournamentId, readerId, name, seq });
+        return;
+      }
+      const deleted = { tournamentId: event.tournamentId, seq: event.seq };
+      // the monitor holds the message too: it drops it as the room does
+      ns.to(room).to(ADMIN_ROOM).emit('chatDeleted', deleted);
     },
   };
 }

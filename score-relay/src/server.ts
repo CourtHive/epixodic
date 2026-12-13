@@ -1,4 +1,5 @@
 import { startInactivityScheduler, type InactivityScheduler } from './crowd/inactivityScheduler.js';
+import { createChatEventHandler, createChatPublishHandler } from './chat/chatPublish.js';
 import { configurePointHistoryPersistence } from './pointHistoryPersistence.js';
 import { attachChatNamespace, loadChatKeys } from './chat/chatNamespace.js';
 import { createMatchUpFinalizedHandler } from './crowd/webhookReceiver.js';
@@ -7,7 +8,6 @@ import { configureVideoBoardForwarder } from './videoBoardForwarder.js';
 import { createTrustedCrowdFanout } from './crowd/trustedFanout.js';
 import { attachCrowdNamespace } from './crowd/crowdNamespace.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { createChatPublishHandler } from './chat/chatPublish.js';
 import { createProjectionIntake } from './projectionIntake.js';
 import { runMigrations } from './crowd/migrationRunner.js';
 import { resolveClientIpHeader } from './clientAddress.js';
@@ -76,6 +76,7 @@ let projectionIntake: ReturnType<typeof createProjectionIntake> | null = null;
 let matchUpFinalizedHandler: ((req: IncomingMessage, res: ServerResponse) => Promise<void>) | null = null;
 let crowdRestApi: CrowdRestApi | null = null;
 let chatPublishHandler: ((req: IncomingMessage, res: ServerResponse) => Promise<void>) | null = null;
+let chatEventHandler: ((req: IncomingMessage, res: ServerResponse) => Promise<void>) | null = null;
 
 const httpServer = createServer((req, res) => {
   // CORS for the hand-rolled REST endpoints (Socket.IO's cors config does not
@@ -117,6 +118,17 @@ const httpServer = createServer((req, res) => {
       return;
     }
     void chatPublishHandler(req, res);
+    return;
+  }
+
+  // A read or a deletion AMS recorded; the relay emits chatRead / chatDeleted on /chat.
+  if (req.url === '/api/internal/chat-event') {
+    if (!chatEventHandler) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'chat-disabled' }));
+      return;
+    }
+    void chatEventHandler(req, res);
     return;
   }
 
@@ -183,7 +195,10 @@ if (chatKeys.size > 0) {
   const internalSecret = process.env.INTERNAL_WEBHOOK_SECRET?.trim();
   if (internalSecret) {
     chatPublishHandler = createChatPublishHandler({ delivery: chatDelivery, secret: internalSecret });
-    console.log('[relay] /chat namespace ready (AMS room tokens); POST /api/internal/chat-publish (X-Internal-Secret)');
+    chatEventHandler = createChatEventHandler({ delivery: chatDelivery, secret: internalSecret });
+    console.log(
+      '[relay] /chat namespace ready (AMS room tokens); POST /api/internal/chat-publish and chat-event (X-Internal-Secret)',
+    );
   } else {
     console.warn('[relay] /chat namespace ready, but chat-publish is disabled (set INTERNAL_WEBHOOK_SECRET)');
   }
