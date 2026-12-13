@@ -4,8 +4,8 @@
  * no chat.
  */
 
-import { attachChatNamespace, loadChatKeys, type ChatJoinAnswer } from './chatNamespace.js';
 import { asChatEvent, asPublishedMessage, createChatEventHandler, createChatPublishHandler } from './chatPublish.js';
+import { attachChatNamespace, loadChatKeys, type ChatJoinAnswer } from './chatNamespace.js';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createServer, type Server as HttpServer } from 'node:http';
