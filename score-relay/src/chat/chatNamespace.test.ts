@@ -5,7 +5,7 @@
  */
 
 import { attachChatNamespace, loadChatKeys, type ChatJoinAnswer } from './chatNamespace.js';
-import { asPublishedMessage, createChatPublishHandler } from './chatPublish.js';
+import { asChatEvent, asPublishedMessage, createChatEventHandler, createChatPublishHandler } from './chatPublish.js';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createServer, type Server as HttpServer } from 'node:http';
@@ -60,8 +60,10 @@ describe('/chat namespace', () => {
     } as NodeJS.ProcessEnv);
     const delivery = attachChatNamespace({ io, keys, log: () => {} });
     const publish = createChatPublishHandler({ delivery, secret: SECRET, log: () => {} });
+    const event = createChatEventHandler({ delivery, secret: SECRET, log: () => {} });
     httpServer.on('request', (req, res) => {
       if (req.url === '/api/internal/chat-publish') void publish(req, res);
+      if (req.url === '/api/internal/chat-event') void event(req, res);
     });
     await new Promise<void>((resolve) => httpServer.listen(0, resolve));
     port = (httpServer.address() as { port: number }).port;
@@ -93,8 +95,8 @@ describe('/chat namespace', () => {
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
-  const post = (body: unknown, secret: string | null = SECRET) =>
-    fetch(`http://127.0.0.1:${port}/api/internal/chat-publish`, {
+  const post = (body: unknown, secret: string | null = SECRET, route = 'chat-publish') =>
+    fetch(`http://127.0.0.1:${port}/api/internal/${route}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(secret === null ? {} : { 'X-Internal-Secret': secret }) },
       body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -225,6 +227,91 @@ describe('/chat namespace', () => {
     expect((await post('{not json')).status).toBe(400);
     expect((await post(message({ seq: undefined }))).status).toBe(400);
     expect((await post(message({ tournamentId: '' }))).status).toBe(400);
+  });
+
+  const postEvent = (body: unknown, secret: string | null = SECRET) => post(body, secret, 'chat-event');
+
+  it("emits a read to its tournament's room only, and a withdrawal the same way", async () => {
+    const a = await connect();
+    const other = await connect();
+    const admin = await connect();
+    await join(a, roomToken());
+    await join(other, roomToken({ sub: 'user-u', tid: U }));
+    await join(admin, roomToken({ sub: 'root', tid: undefined, adm: true }));
+    const toA = collect(a, 'chatRead');
+    const toOther = collect(other, 'chatRead');
+    const toAdmin = collect(admin, 'chatRead');
+
+    const read = { type: 'read', tournamentId: T, readerId: 'user-b', name: 'Bea', seq: 7 };
+    const response = await postEvent(read);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ published: true, type: 'read' });
+    await postEvent({ ...read, seq: null });
+    await settle();
+
+    expect(toA).toEqual([
+      { tournamentId: T, readerId: 'user-b', name: 'Bea', seq: 7 },
+      { tournamentId: T, readerId: 'user-b', name: 'Bea', seq: null },
+    ]);
+    expect(toOther, 'another tournament').toEqual([]);
+    expect(toAdmin, 'the monitor shows no receipts').toEqual([]);
+  });
+
+  it("emits a deletion to its tournament's room and to the admin room, once to a socket in both", async () => {
+    const a = await connect();
+    const other = await connect();
+    const monitor = await connect();
+    const adminInRoom = await connect();
+    await join(a, roomToken());
+    await join(other, roomToken({ sub: 'user-u', tid: U }));
+    await join(monitor, roomToken({ sub: 'root', tid: undefined, adm: true }));
+    await join(adminInRoom, roomToken({ sub: 'root2', adm: true }));
+    const toA = collect(a, 'chatDeleted');
+    const toOther = collect(other, 'chatDeleted');
+    const toMonitor = collect(monitor, 'chatDeleted');
+    const toAdminInRoom = collect(adminInRoom, 'chatDeleted');
+
+    expect((await postEvent({ type: 'deleted', tournamentId: T, seq: 7 })).status).toBe(200);
+    await settle();
+
+    expect(toA).toEqual([{ tournamentId: T, seq: 7 }]);
+    expect(toMonitor).toEqual([{ tournamentId: T, seq: 7 }]);
+    expect(toAdminInRoom, 'in the room and the admin room: once').toEqual([{ tournamentId: T, seq: 7 }]);
+    expect(toOther).toEqual([]);
+  });
+
+  it('refuses an event without the internal secret, or one that is not a read or a deletion', async () => {
+    const deleted = { type: 'deleted', tournamentId: T, seq: 7 };
+    expect((await postEvent(deleted, null)).status).toBe(401);
+    expect((await postEvent(deleted, 'wrong')).status).toBe(401);
+    expect((await postEvent('{not json')).status).toBe(400);
+    expect((await postEvent({ ...deleted, type: 'edited' })).status).toBe(400);
+    expect((await postEvent({ ...deleted, seq: 0 })).status).toBe(400);
+  });
+});
+
+describe('asChatEvent', () => {
+  it('takes a read with a seq or a withdrawal, and a deletion, and nothing else', () => {
+    const read = { type: 'read', tournamentId: T, readerId: 'r', name: 'R', seq: 3, extra: 'dropped' };
+    expect(asChatEvent(read)).toEqual({ type: 'read', tournamentId: T, readerId: 'r', name: 'R', seq: 3 });
+    expect(asChatEvent({ ...read, seq: null })).toMatchObject({ seq: null });
+    expect(asChatEvent({ type: 'deleted', tournamentId: T, seq: 3, readerId: 'r' })).toEqual({
+      type: 'deleted',
+      tournamentId: T,
+      seq: 3,
+    });
+    for (const bad of [
+      undefined,
+      { ...read, tournamentId: '' },
+      { ...read, readerId: '' },
+      { ...read, name: 5 },
+      { ...read, seq: 1.5 },
+      { ...read, seq: '3' },
+      { type: 'deleted', tournamentId: T, seq: null },
+      { type: 'other', tournamentId: T, seq: 3 },
+    ]) {
+      expect(asChatEvent(bad), JSON.stringify(bad)).toBeUndefined();
+    }
   });
 });
 
