@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/CourtHive/epixodic/compare/score-relay-v1.1.0...score-relay-v1.1.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** update competition-factory to 8.3.0 ([#640](https://github.com/CourtHive/epixodic/issues/640)) ([5e352b4](https://github.com/CourtHive/epixodic/commit/5e352b4c691694b4d213eca52dc62f8974375943))
+
 ## [1.1.0](https://github.com/CourtHive/epixodic/compare/score-relay-v1.0.2...score-relay-v1.1.0) (2026-12-13)
 
 
