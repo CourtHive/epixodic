@@ -1,4 +1,5 @@
 import { resetButtons, setCourtSide, stateChangeEvent, swapServer, visibleButtons } from '../display/displayUpdate';
+import { currentMode, paletteFor, palettesFor, setMode, setPalette } from '../services/theme/themeService';
 import { env, options, settings as appSettings, updateAppState, updateMatchArchive } from '../state/env';
 import { formatChangePossible } from '../engine/formatChangePossible';
 import { openFormatEditor } from '../match/openFormatEditor';
@@ -26,6 +27,9 @@ export function viewEditPoint(element: any) {
   editPoint(pointIndex);
 }
 const getRouter = () => (window as any).appRouter;
+
+const SELECT_STYLE =
+  'width: 100%; padding: 0.4rem; font-size: 1rem; border: 1px solid var(--chc-border-primary); border-radius: 4px; background-color: var(--chc-bg-secondary); color: var(--chc-text-primary);';
 
 export function viewStats() {
   getRouter()?.navigate(matchPath(getCurrentMatchUpId(), 'stats'));
@@ -70,15 +74,42 @@ export function settings() {
     darkModeCheckbox.type = 'checkbox';
     darkModeCheckbox.id = 'ep-dark-mode';
     darkModeCheckbox.name = 'darkMode';
-    darkModeCheckbox.checked = document.documentElement.dataset.theme === 'dark';
-    darkModeCheckbox.addEventListener('change', () => {
-      const theme = darkModeCheckbox.checked ? 'dark' : 'light';
-      document.documentElement.dataset.theme = theme;
-      browserStorage.set('theme', theme);
-    });
+    darkModeCheckbox.checked = currentMode() === 'dark';
     darkModeRow.appendChild(darkModeLabel);
     darkModeRow.appendChild(darkModeCheckbox);
     elem.appendChild(darkModeRow);
+
+    // Palette: one per mode, from the shared palettes; the list follows the mode.
+    const paletteLabel = document.createElement('label');
+    paletteLabel.textContent = 'Palette';
+    paletteLabel.htmlFor = 'ep-palette';
+    paletteLabel.style.cssText =
+      'font-weight: bold; margin-bottom: 0.25rem; display: block; color: var(--chc-text-primary);';
+    const paletteSelect = document.createElement('select');
+    paletteSelect.id = 'ep-palette';
+    paletteSelect.name = 'palette';
+    paletteSelect.style.cssText = SELECT_STYLE;
+    const fillPalettes = () => {
+      const mode = currentMode();
+      const selected = paletteFor(mode);
+      paletteSelect.replaceChildren(
+        ...palettesFor(mode).map(({ id, name }) => {
+          const opt = document.createElement('option');
+          opt.value = id;
+          opt.textContent = name;
+          opt.selected = id === selected;
+          return opt;
+        }),
+      );
+    };
+    fillPalettes();
+    paletteSelect.addEventListener('change', () => setPalette(currentMode(), paletteSelect.value));
+    darkModeCheckbox.addEventListener('change', () => {
+      setMode(darkModeCheckbox.checked ? 'dark' : 'light');
+      fillPalettes();
+    });
+    elem.appendChild(paletteLabel);
+    elem.appendChild(paletteSelect);
 
     const profileLabel = document.createElement('label');
     profileLabel.textContent = 'Shot Decorations';
@@ -89,7 +120,7 @@ export function settings() {
     profileSelect = document.createElement('select');
     profileSelect.id = 'ep-decoration-profile';
     profileSelect.name = 'decorationProfile';
-    profileSelect.style.cssText = 'width: 100%; padding: 0.4rem; font-size: 1rem; border: 1px solid var(--chc-border-primary); border-radius: 4px; background-color: var(--chc-bg-secondary); color: var(--chc-text-primary);';
+    profileSelect.style.cssText = SELECT_STYLE;
     for (const profile of getProfiles()) {
       const opt = document.createElement('option');
       opt.value = profile.id;

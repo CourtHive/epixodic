@@ -78,7 +78,7 @@
   .login-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--ep-overlay);
     z-index: 2000;
     display: flex;
     align-items: center;
@@ -86,9 +86,10 @@
   }
 
   .login-modal {
-    background: var(--intennse-surface, #16213e);
-    color: var(--intennse-text, #e0e0e0);
-    border: 2px solid var(--intennse-serving, #00d4aa);
+    background: var(--ep-page-surface);
+    color: var(--ep-page-text);
+    border: 1px solid var(--ep-page-surface-border);
+    box-shadow: var(--ep-shadow);
     border-radius: 12px;
     padding: 1.2rem;
     min-width: 260px;
@@ -108,7 +109,7 @@
   .login-close {
     background: none;
     border: none;
-    color: var(--intennse-text, #e0e0e0);
+    color: var(--ep-page-text);
     font-size: 1.2rem;
     cursor: pointer;
   }
@@ -122,17 +123,17 @@
   .login-input {
     width: 100%;
     padding: 0.7rem 0.6rem;
-    border: 2px solid var(--intennse-accent, #0f3460);
+    border: 2px solid var(--ep-border-primary);
     border-radius: 8px;
-    background: var(--intennse-bg, #1a1a2e);
-    color: var(--intennse-text, #e0e0e0);
+    background: var(--ep-page-bg);
+    color: var(--ep-page-text);
     font-size: 0.9rem;
     outline: none;
     box-sizing: border-box;
   }
 
   .login-input:focus {
-    border-color: var(--intennse-serving, #00d4aa);
+    border-color: var(--ep-accent);
   }
 
   .login-input:disabled {
@@ -140,7 +141,7 @@
   }
 
   .login-error {
-    color: #f87171;
+    color: var(--ep-error);
     font-size: 0.8rem;
     margin: 0;
     padding: 0 0.2rem;
@@ -151,8 +152,8 @@
     padding: 0.7rem;
     border: none;
     border-radius: 8px;
-    background: var(--intennse-serving, #00d4aa);
-    color: var(--intennse-surface, #16213e);
+    background: var(--ep-accent-fill);
+    color: var(--ep-on-accent-fill);
     font-size: 0.9rem;
     font-weight: 700;
     cursor: pointer;

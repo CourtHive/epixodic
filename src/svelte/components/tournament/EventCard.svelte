@@ -63,8 +63,8 @@
     font-weight: 600;
     padding: 0.15rem 0.5rem;
     border-radius: 4px;
-    background: rgba(74, 158, 255, 0.15);
-    color: var(--ep-accent);
+    background: color-mix(in srgb, var(--ep-accent) 12%, transparent);
+    color: var(--ep-accent-strong);
     text-transform: uppercase;
   }
   .chevron {

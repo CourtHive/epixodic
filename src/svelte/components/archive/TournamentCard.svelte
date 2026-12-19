@@ -105,12 +105,12 @@
     transition: background 0.15s, color 0.15s;
   }
   .icon-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--ep-wash-strong);
     color: var(--ep-page-text);
   }
   .icon-btn--danger:hover {
-    background: rgba(239, 68, 68, 0.15);
-    color: #ef4444;
+    background: color-mix(in srgb, var(--ep-error) 15%, transparent);
+    color: var(--ep-error);
   }
   .chevron {
     font-size: 1.25rem;

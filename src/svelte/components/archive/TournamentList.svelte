@@ -75,30 +75,30 @@
     display: flex;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid var(--ep-page-border);
   }
   .tournament-input {
     flex: 1;
     padding: 0.5rem 0.75rem;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: var(--ep-wash);
+    border: 1px solid var(--ep-border-primary);
     border-radius: 6px;
-    color: #fff;
+    color: var(--ep-page-text);
     font-size: 0.875rem;
     outline: none;
   }
   .tournament-input::placeholder {
-    color: rgba(255, 255, 255, 0.35);
+    color: var(--ep-page-text-muted);
   }
   .tournament-input:focus {
-    border-color: rgba(74, 158, 255, 0.5);
+    border-color: var(--ep-accent);
   }
   .load-btn {
     padding: 0.5rem 1rem;
-    background: rgba(74, 158, 255, 0.2);
-    border: 1px solid rgba(74, 158, 255, 0.4);
+    background: color-mix(in srgb, var(--ep-accent) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ep-accent) 45%, transparent);
     border-radius: 6px;
-    color: #4a9eff;
+    color: var(--ep-accent-strong);
     font-size: 0.875rem;
     font-weight: 600;
     cursor: pointer;
@@ -108,7 +108,7 @@
     cursor: not-allowed;
   }
   .load-btn:not(:disabled):hover {
-    background: rgba(74, 158, 255, 0.3);
+    background: color-mix(in srgb, var(--ep-accent) 25%, transparent);
   }
   .tournament-list {
     display: flex;

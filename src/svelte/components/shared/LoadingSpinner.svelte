@@ -12,8 +12,8 @@
   .spinner {
     width: 32px;
     height: 32px;
-    border: 3px solid rgba(255, 255, 255, 0.2);
-    border-top-color: #4a9eff;
+    border: 3px solid var(--ep-wash-strong);
+    border-top-color: var(--ep-accent);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }

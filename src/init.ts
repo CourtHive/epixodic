@@ -85,27 +85,13 @@ export function init() {
 }
 
 function createRelayIndicator() {
+  // Colours live in epixodic.css (#relay-indicator, keyed on data-status) so they follow the theme and palette.
   const el = document.createElement('div');
   el.id = 'relay-indicator';
-  el.style.cssText = [
-    'position: fixed',
-    'top: 8px',
-    'right: 8px',
-    'z-index: 9999',
-    'display: flex',
-    'align-items: center',
-    'gap: 6px',
-    'font-size: 11px',
-    'padding: 3px 8px',
-    'border-radius: 12px',
-    'background: rgba(239, 68, 68, 0.15)',
-    'color: var(--ep-page-text-muted, #888)',
-    'pointer-events: none',
-    'transition: opacity 0.3s',
-  ].join('; ');
+  el.dataset.status = 'connecting';
 
   const dot = document.createElement('span');
-  dot.style.cssText = 'width: 6px; height: 6px; border-radius: 50%; background: #ef4444; flex-shrink: 0;';
+  dot.className = 'relay-indicator-dot';
 
   const label = document.createElement('span');
   label.textContent = 'Connecting...';
@@ -114,31 +100,20 @@ function createRelayIndicator() {
   el.appendChild(label);
   document.body.appendChild(el);
 
+  const LABELS: Partial<Record<RelayStatus, string>> = {
+    connected: 'Relay',
+    connecting: 'Connecting...',
+    unauthorized: 'Sign in to relay scores',
+    error: 'Relay offline',
+  };
+
   const update = (status: RelayStatus) => {
-    if (status === 'connected') {
-      dot.style.background = '#22c55e';
-      label.textContent = 'Relay';
-      el.style.background = 'rgba(34, 197, 94, 0.15)';
-      // Fade out after 3 seconds when connected
-      setTimeout(() => { el.style.opacity = '0'; }, 3000);
-    } else if (status === 'connecting') {
-      dot.style.background = '#f59e0b';
-      label.textContent = 'Connecting...';
-      el.style.background = 'rgba(245, 158, 11, 0.15)';
-      el.style.opacity = '1';
-    } else if (status === 'unauthorized') {
-      dot.style.background = '#f59e0b';
-      label.textContent = 'Sign in to relay scores';
-      el.style.background = 'rgba(245, 158, 11, 0.15)';
-      el.style.opacity = '1';
-    } else if (status === 'error') {
-      dot.style.background = '#ef4444';
-      label.textContent = 'Relay offline';
-      el.style.background = 'rgba(239, 68, 68, 0.15)';
-      el.style.opacity = '1';
-    } else {
-      el.style.opacity = '0';
-    }
+    el.dataset.status = status;
+    const text = LABELS[status];
+    if (text) label.textContent = text;
+    el.style.opacity = text ? '1' : '0';
+    // Fade out after 3 seconds when connected
+    if (status === 'connected') setTimeout(() => (el.style.opacity = '0'), 3000);
   };
 
   onRelayStatusChange(update);

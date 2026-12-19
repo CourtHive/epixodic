@@ -124,7 +124,7 @@
   .top-nav-back {
     background: none;
     border: none;
-    color: var(--ep-accent, #3b82f6);
+    color: var(--ep-accent);
     font-size: 1.1rem;
     font-weight: 600;
     cursor: pointer;
@@ -145,13 +145,13 @@
     cursor: pointer;
     touch-action: manipulation;
     line-height: 0;
-    color: var(--ep-page-text-muted, #888);
+    color: var(--ep-page-text-muted);
     transition: color 0.15s, transform 0.1s;
   }
   .top-nav-avatar:hover { transform: scale(1.05); }
   .top-nav-avatar:active { transform: scale(0.95); opacity: 0.8; }
   .top-nav-avatar:focus-visible {
-    outline: 2px solid var(--ep-accent, #3b82f6);
+    outline: 2px solid var(--ep-accent);
     outline-offset: 2px;
     border-radius: 50%;
   }
@@ -163,9 +163,9 @@
   }
 
   /* Logged out: muted default. */
-  .top-nav-avatar--out { color: var(--ep-page-text-muted, #888); }
+  .top-nav-avatar--out { color: var(--ep-page-text-muted); }
   /* Logged in, regular user: accent (blue). */
-  .top-nav-avatar--in { color: var(--ep-accent, #3b82f6); }
+  .top-nav-avatar--in { color: var(--ep-accent); }
   /* Logged in with elevated role (score/superadmin): green. */
-  .top-nav-avatar--score { color: #10b981; }
+  .top-nav-avatar--score { color: var(--ep-success); }
 </style>

@@ -23,31 +23,34 @@
     padding: 0.625rem 1rem;
     border-radius: 8px;
     font-size: 0.875rem;
-    color: #fff;
     z-index: 9999;
     animation: slideUp 0.25s ease-out;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    box-shadow: var(--ep-shadow);
   }
   .toast-error {
-    background: rgba(220, 53, 69, 0.92);
+    background: var(--ep-error-fill);
+    color: var(--ep-on-error-fill);
   }
   .toast-success {
-    background: rgba(40, 167, 69, 0.92);
+    background: var(--ep-success-fill);
+    color: var(--ep-on-success-fill);
   }
   .toast-info {
-    background: rgba(74, 158, 255, 0.92);
+    background: var(--ep-info-fill);
+    color: var(--ep-on-info-fill);
   }
   .toast-close {
     background: none;
     border: none;
-    color: rgba(255, 255, 255, 0.8);
+    color: inherit;
+    opacity: 0.8;
     font-size: 1.125rem;
     cursor: pointer;
     padding: 0;
     line-height: 1;
   }
   .toast-close:hover {
-    color: #fff;
+    opacity: 1;
   }
   .toast-message {
     flex: 1;
