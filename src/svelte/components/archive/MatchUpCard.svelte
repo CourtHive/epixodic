@@ -74,6 +74,6 @@
     bottom: 0;
     width: 3px;
     border-radius: 2px;
-    background: var(--chc-accent, #e0a400);
+    background: var(--ep-warning);
   }
 </style>

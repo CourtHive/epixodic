@@ -38,33 +38,35 @@
     font-size: 11px;
     padding: 3px 8px;
     border-radius: 12px;
-    background: rgba(239, 68, 68, 0.1);
-    color: var(--ep-page-text-muted, #888);
+    /* Opaque: the chip also sits over the black scoring skins, so it carries its own surface under the tint */
+    --relay-tint: var(--ep-error);
+    background: linear-gradient(color-mix(in srgb, var(--relay-tint) 10%, transparent), color-mix(in srgb, var(--relay-tint) 10%, transparent)), var(--ep-bg-primary);
+    color: var(--ep-text-secondary);
   }
   .relay-status.connected {
-    background: rgba(34, 197, 94, 0.1);
+    --relay-tint: var(--ep-success);
   }
   .relay-status.connecting {
-    background: rgba(245, 158, 11, 0.1);
+    --relay-tint: var(--ep-warning);
   }
   .relay-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #ef4444;
+    background: var(--ep-error);
     flex-shrink: 0;
   }
   .connected .relay-dot {
-    background: #22c55e;
+    background: var(--ep-success);
   }
   .relay-status.unauthorized {
-    background: rgba(245, 158, 11, 0.1);
+    --relay-tint: var(--ep-warning);
   }
   .unauthorized .relay-dot {
-    background: #f59e0b;
+    background: var(--ep-warning);
   }
   .connecting .relay-dot {
-    background: #f59e0b;
+    background: var(--ep-warning);
     animation: pulse-dot 1s ease-in-out infinite;
   }
   .relay-label {

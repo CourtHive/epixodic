@@ -46,8 +46,8 @@
     text-align: left;
   }
   .section-count {
-    background: rgba(74, 158, 255, 0.2);
-    color: var(--ep-accent);
+    background: color-mix(in srgb, var(--ep-accent) 15%, transparent);
+    color: var(--ep-accent-strong);
     padding: 0.1rem 0.45rem;
     border-radius: 10px;
     font-size: 0.75rem;
