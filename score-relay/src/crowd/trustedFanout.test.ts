@@ -48,6 +48,7 @@ describe('crowdSessionToScoreUpdate', () => {
       matchUpStatus: 'IN_PROGRESS',
       source: 'crowd',
       sessionId: 's-1',
+      crowdVersion: 5,
     });
   });
 

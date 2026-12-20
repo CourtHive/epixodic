@@ -35,6 +35,8 @@ export interface ScoreUpdate {
   source?: 'tracker' | 'crowd';
   /** For `source: 'crowd'`, the promoted session the score came from. */
   sessionId?: string;
+  /** Version of the promoted crowd session, for ordering against REST polls. */
+  crowdVersion?: number;
 }
 
 /**
