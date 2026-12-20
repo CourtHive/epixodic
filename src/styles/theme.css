@@ -1,126 +1,124 @@
+/*
+ * epixodic theme tokens.
+ *
+ * Every `--ep-*` role is an alias of a courthive-components `--chc-*` role, as TMX's `--tmx-*` are, so epixodic
+ * follows the five shared palettes (Courtside, Linen, Slate light; Midnight, Graphite dark) and both modes from
+ * one definition. The palette is chosen per mode in services/theme/themeService.ts. Values live in
+ * courthive-components; this file only names what each role is for (Mentat standards/design-standards.md).
+ *
+ * Fills and inks come in pairs: a fill colour is chosen to carry its ink, and is not used as text on the page.
+ *
+ * Exceptions, deliberately not palette-following: the logo's rings (brand art) and the chart paper below; the
+ * INTENNSE scoring screen (styles/intennse.css) and the scoring skins (#vblack, #hblack, #hhex in epixodic.css), each a
+ * fixed look of its own; and the chart series colours handed to scoring-visualizations (display/configureViz.ts).
+ */
 :root {
-  /* Backgrounds */
-  --ep-bg-primary: #ffffff;
-  --ep-bg-secondary: #f5f5f5;
-  --ep-bg-surface: #ffffff;
+  /* Surfaces */
+  --ep-bg-primary: var(--chc-bg-primary);
+  --ep-bg-secondary: var(--chc-bg-secondary);
+  --ep-bg-surface: var(--chc-bg-elevated);
+  --ep-overlay: var(--chc-bg-overlay);
+  --ep-shadow: var(--chc-card-shadow);
 
-  /* Text */
-  --ep-text-primary: #333;
-  --ep-text-secondary: #666;
-  --ep-text-inverse: #fff;
+  /* Text. The muted ink leans 15% toward the primary text so it clears 4.5:1 on every page surface, the tinted
+     section backgrounds included, in all five palettes. */
+  --ep-muted-ink: color-mix(in srgb, var(--chc-text-muted) 85%, var(--chc-text-primary));
+  --ep-text-primary: var(--chc-text-primary);
+  --ep-text-secondary: var(--chc-text-secondary);
+  --ep-text-muted: var(--ep-muted-ink);
+  --ep-text-inverse: var(--chc-text-inverse);
 
-  /* Borders */
-  --ep-border-primary: #ddd;
-  --ep-border-secondary: #ccc;
+  /* Lines */
+  --ep-border-primary: var(--chc-border-primary);
+  --ep-border-secondary: var(--chc-border-secondary);
 
-  /* Accent */
-  --ep-accent: #4a9eff;
+  /* Accent: text and small marks on a surface. A solid accent control uses the fill pair below. */
+  --ep-accent: var(--chc-text-link);
+  /* Accent text on an accent tint (a badge, a tinted button): leans toward the primary text to keep 4.5:1 on its tint */
+  --ep-accent-strong: color-mix(in srgb, var(--chc-text-link) 70%, var(--chc-text-primary));
+  --ep-accent-fill: var(--chc-container-link);
+  --ep-on-accent-fill: var(--chc-on-link);
+
+  /* Status: marks and tints (with a word or icon), and solid fills with their inks */
+  --ep-success: var(--chc-status-success);
+  --ep-warning: var(--chc-status-warning);
+  --ep-error: var(--chc-status-error);
+  --ep-success-fill: var(--chc-container-success);
+  --ep-on-success-fill: var(--chc-on-success);
+  --ep-warning-fill: var(--chc-container-warning);
+  --ep-on-warning-fill: var(--chc-on-warning);
+  --ep-error-fill: var(--chc-container-danger);
+  --ep-on-error-fill: var(--chc-on-danger);
+  --ep-info-fill: var(--chc-container-info);
+  --ep-on-info-fill: var(--chc-on-info);
+  --ep-highlight: var(--chc-bg-highlight);
 
   /* Viz headers (fixedmenu, s_menu) */
-  --ep-header-bg: black;
-  --ep-header-text: white;
+  --ep-header-bg: var(--chc-chrome-bg);
+  --ep-header-text: var(--chc-chrome-text);
 
-  /* Stats-specific */
-  --ep-stats-tab-bg: #85929e;
-
-  /* Point history secondary header */
-  --ep-ph-header-bg: #2980b9;
+  /* Stats tabs and the point-history header: solid fills with their inks */
+  --ep-stats-tab-bg: var(--chc-chrome-bg);
+  --ep-stats-tab-text: var(--chc-chrome-text);
+  --ep-ph-header-bg: var(--chc-container-primary);
+  --ep-ph-header-text: var(--chc-on-primary);
 
   /* Landing */
-  --ep-landing-bg: #ffffff;
-  --ep-landing-text: #333;
+  --ep-landing-bg: var(--chc-bg-primary);
+  --ep-landing-text: var(--chc-text-primary);
 
-  /* Logo radii (center outward) */
+  /* Svelte pages */
+  --ep-page-bg: var(--chc-bg-secondary);
+  --ep-page-text: var(--chc-text-primary);
+  --ep-page-secondary-bg: var(--chc-bg-tertiary);
+  --ep-page-border: var(--chc-border-secondary);
+  --ep-page-text-muted: var(--ep-muted-ink);
+  --ep-page-text-subtle: var(--ep-muted-ink);
+  --ep-page-text-dim: var(--ep-muted-ink);
+  --ep-page-text-soft: var(--chc-text-secondary);
+  --ep-page-text-hover: var(--chc-text-secondary);
+  --ep-page-text-bright: var(--chc-text-primary);
+  --ep-page-text-heading: var(--chc-text-primary);
+  --ep-page-surface: var(--chc-bg-primary);
+  --ep-page-surface-border: var(--chc-border-secondary);
+  --ep-page-surface-hover: var(--chc-hover-bg);
+  --ep-page-section-bg: var(--chc-bg-tertiary);
+  --ep-page-section-border: var(--chc-border-secondary);
+  /* A faint wash or line over whatever surface is behind, in either mode: the text colour at low strength. */
+  --ep-wash: color-mix(in srgb, var(--chc-text-primary) 6%, transparent);
+  --ep-wash-strong: color-mix(in srgb, var(--chc-text-primary) 12%, transparent);
+
+  /* Popup menu */
+  --ep-popup-bg: var(--chc-dropdown-bg);
+  --ep-popup-border: var(--chc-border-primary);
+  --ep-popup-hover: var(--chc-hover-bg);
+  --ep-popup-text: var(--chc-text-primary);
+
+  /* Stroke slider */
+  --ep-slider-text: color-mix(in srgb, var(--chc-text-link) 85%, var(--chc-text-primary));
+  --ep-slider-back: var(--chc-bg-tertiary);
+  --ep-slider-forehand: color-mix(in srgb, var(--chc-text-secondary) 14%, var(--chc-bg-primary));
+  --ep-slider-backhand: color-mix(in srgb, var(--chc-text-secondary) 20%, var(--chc-bg-primary));
+
+  /* Switch (.slider): the off track and the knob each clear 3:1 against what they sit on */
+  --ep-toggle-off: var(--chc-text-muted);
+  --ep-toggle-knob: var(--chc-bg-primary);
+  --ep-toggle-on: var(--chc-text-link);
+
+  /* Chart paper: scoring-visualizations draws its lines and labels in fixed dark inks, so the GameFish chart sits
+     on light paper in every palette and mode until the charts follow the theme. */
+  --ep-chart-paper: #ffffff;
+
+  /* Logo rings, centre outward: brand art, one set per mode, not per palette */
   --ep-logo-radius-0: #38f0df;
   --ep-logo-radius-1: #35b5de;
   --ep-logo-radius-2: #0a78b7;
   --ep-logo-radius-3: #1b1464;
-
-  /* Svelte page backgrounds */
-  --ep-page-bg: #f8f9fa;
-  --ep-page-text: #333;
-  --ep-page-secondary-bg: #e9ecef;
-  --ep-page-border: #dee2e6;
-  --ep-page-text-muted: #888;
-  --ep-page-text-subtle: #aaa;
-  --ep-page-text-dim: #999;
-  --ep-page-text-soft: #666;
-  --ep-page-text-hover: #444;
-  --ep-page-text-bright: #222;
-  --ep-page-text-heading: #444;
-  --ep-page-surface: #fff;
-  --ep-page-surface-border: #dee2e6;
-  --ep-page-surface-hover: #f1f3f5;
-  --ep-page-section-bg: #e9ecef;
-  --ep-page-section-border: #dee2e6;
-
-  /* Popup menu */
-  --ep-popup-bg: white;
-  --ep-popup-border: #ccc;
-  --ep-popup-hover: #f5f5f5;
-  --ep-popup-text: inherit;
-
-  /* Stroke slider */
-  --ep-slider-text: #0000ff;
-  --ep-slider-back: gray;
-  --ep-slider-forehand: #bfc9cb;
-  --ep-slider-backhand: #b2babb;
 }
 
 [data-theme='dark'] {
-  --ep-bg-primary: #0f0f23;
-  --ep-bg-secondary: #1a1a2e;
-  --ep-bg-surface: #16213e;
-
-  --ep-text-primary: #e0e0e0;
-  --ep-text-secondary: #b0b0b0;
-  --ep-text-inverse: #1a1a2e;
-
-  --ep-border-primary: #444;
-  --ep-border-secondary: #333;
-
-  --ep-accent: #4a9eff;
-
-  --ep-header-bg: #1a1a2e;
-  --ep-header-text: #e0e0e0;
-
-  --ep-stats-tab-bg: #2a2a4e;
-  --ep-ph-header-bg: #1a3a5c;
-
-  --ep-landing-bg: #0f0f23;
-  --ep-landing-text: #e0e0e0;
-
-  /* Logo radii (center outward) */
   --ep-logo-radius-0: #00e8d4;
   --ep-logo-radius-1: #5ed0f0;
   --ep-logo-radius-2: #7eb8ff;
   --ep-logo-radius-3: #c8c8ff;
-
-  /* Svelte pages — same dark palette in dark mode */
-  --ep-page-bg: #0f0f23;
-  --ep-page-text: #e0e0e0;
-  --ep-page-secondary-bg: #1a1a2e;
-  --ep-page-border: rgba(255, 255, 255, 0.08);
-  --ep-page-text-muted: rgba(255, 255, 255, 0.5);
-  --ep-page-text-subtle: rgba(255, 255, 255, 0.3);
-  --ep-page-text-dim: rgba(255, 255, 255, 0.4);
-  --ep-page-text-soft: rgba(255, 255, 255, 0.6);
-  --ep-page-text-hover: rgba(255, 255, 255, 0.7);
-  --ep-page-text-bright: rgba(255, 255, 255, 0.9);
-  --ep-page-text-heading: rgba(255, 255, 255, 0.85);
-  --ep-page-surface: rgba(255, 255, 255, 0.03);
-  --ep-page-surface-border: rgba(255, 255, 255, 0.06);
-  --ep-page-surface-hover: rgba(255, 255, 255, 0.06);
-  --ep-page-section-bg: rgba(255, 255, 255, 0.05);
-  --ep-page-section-border: rgba(255, 255, 255, 0.1);
-
-  --ep-popup-bg: #1a1a2e;
-  --ep-popup-border: #444;
-  --ep-popup-hover: #16213e;
-  --ep-popup-text: #e0e0e0;
-
-  --ep-slider-text: #7db8ff;
-  --ep-slider-back: #2a2a4e;
-  --ep-slider-forehand: #2a3a4e;
-  --ep-slider-backhand: #1e2e3e;
 }

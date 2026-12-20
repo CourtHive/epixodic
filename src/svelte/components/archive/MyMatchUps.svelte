@@ -211,8 +211,8 @@
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: var(--ep-page-text-muted, #888);
-    border-bottom: 1px solid var(--ep-page-border, #333);
+    color: var(--ep-page-text-muted);
+    border-bottom: 1px solid var(--ep-page-border);
     margin-bottom: 0.5rem;
   }
   .matchup-grid {

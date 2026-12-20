@@ -15,20 +15,20 @@
     align-items: center;
     gap: 0.35rem;
     padding: 0.5rem 1rem;
-    background: rgba(74, 158, 255, 0.15);
-    border: 1px solid rgba(74, 158, 255, 0.3);
+    background: color-mix(in srgb, var(--ep-accent) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ep-accent) 40%, transparent);
     border-radius: 8px;
-    color: var(--ep-accent);
+    color: var(--ep-accent-strong);
     font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
     transition: background 0.15s;
   }
   .nav-action:hover {
-    background: rgba(74, 158, 255, 0.25);
+    background: color-mix(in srgb, var(--ep-accent) 20%, transparent);
   }
   .nav-action:active {
-    background: rgba(74, 158, 255, 0.35);
+    background: color-mix(in srgb, var(--ep-accent) 28%, transparent);
   }
   .nav-action-icon {
     font-size: 1rem;

@@ -89,7 +89,7 @@
   .icm-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: var(--ep-overlay);
     z-index: 2000;
     display: flex;
     align-items: center;
@@ -97,14 +97,14 @@
   }
 
   .icm-modal {
-    background: var(--ep-page-bg, #fff);
-    color: var(--ep-page-text, #333);
+    background: var(--ep-page-bg);
+    color: var(--ep-page-text);
     border-radius: 12px;
     padding: 1.2rem;
     min-width: 280px;
     max-width: 360px;
     width: 90%;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--ep-shadow);
   }
 
   .icm-header {
@@ -119,7 +119,7 @@
   .icm-close {
     background: none;
     border: none;
-    color: var(--ep-page-text, #333);
+    color: var(--ep-page-text);
     font-size: 1.2rem;
     cursor: pointer;
   }
@@ -139,7 +139,7 @@
     display: block;
     font-size: 0.75rem;
     font-weight: 600;
-    color: var(--ep-page-text-muted, #888);
+    color: var(--ep-page-text-muted);
     text-transform: uppercase;
     margin-bottom: 0.25rem;
   }
@@ -151,11 +151,11 @@
   .icm-input {
     width: 100%;
     padding: 0.5rem 0.6rem;
-    border: 1px solid var(--ep-page-border, #ddd);
+    border: 1px solid var(--ep-page-border);
     border-radius: 6px;
     font-size: 0.9rem;
-    background: var(--ep-page-bg, #fff);
-    color: var(--ep-page-text, #333);
+    background: var(--ep-page-bg);
+    color: var(--ep-page-text);
   }
 
   .icm-checkbox {
@@ -170,8 +170,8 @@
     padding: 0.7rem;
     border: none;
     border-radius: 8px;
-    background: var(--ep-accent, #3b82f6);
-    color: #fff;
+    background: var(--ep-accent-fill);
+    color: var(--ep-on-accent-fill);
     font-size: 0.9rem;
     font-weight: 700;
     cursor: pointer;
