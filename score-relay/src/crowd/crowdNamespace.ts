@@ -15,6 +15,8 @@
  *                                  expectedVersion?, formatHint? }
  *           - First event with a new sessionId auto-creates the session.
  *           - Each event appends a point with optimistic version semantics.
+ *   client → 'submitCrowdSnapshot' { sessionId, matchUpId, tournamentId, clientId, currentScore, expectedVersion }
+ *           - Opt-in provider feed. No point is inferred or added to history.
  *   server → 'acked' { sessionId, version }
  *   server → 'rejected' { sessionId, reason, retryAfter? }
  *
@@ -33,10 +35,12 @@ import {
   SessionNotFoundError,
   VersionConflictError,
   type CrowdPoint,
+  type CrowdScoringSession,
   type CrowdScoreSnapshot,
   type CrowdScorerAttribution,
 } from './types.js';
 import type { TrustedCrowdFanout } from './trustedFanout.js';
+import { isSnapshotPayload, isSnapshotSession, withGameDisplay, type SubmitCrowdSnapshot } from './snapshotPayload.js';
 import { isValidSubmitPayload } from './submitPayload.js';
 import type { CrowdScoringStorage } from './storage.js';
 import type { UserLimits } from './userLimits.js';
@@ -53,6 +57,7 @@ export interface CrowdNamespaceOptions {
   es256Keys?: Map<string, KeyObject>;
   /** Puts each point of a promoted session on `/live`. */
   fanout?: TrustedCrowdFanout;
+  allowProviderSnapshots?: boolean;
   logger?: (message: string) => void;
 }
 
@@ -97,6 +102,7 @@ interface SocketData {
   verified?: boolean;
   /** MatchUp the token is scoped to (CFS scorer tokens); undefined = unscoped. */
   boundMatchUpId?: string;
+  boundTournamentId?: string;
   acquiredSessions: Set<string>;
 }
 
@@ -160,6 +166,7 @@ export function attachCrowdNamespace(opts: CrowdNamespaceOptions): Namespace {
       displayName,
       verified,
       boundMatchUpId,
+      boundTournamentId: typeof payload.tournamentId === 'string' ? payload.tournamentId : undefined,
       acquiredSessions: new Set<string>(),
     };
     next();
@@ -169,13 +176,15 @@ export function attachCrowdNamespace(opts: CrowdNamespaceOptions): Namespace {
     const data = socket.data as SocketData;
     log(`connect ${socket.id} user=${data.userId}`);
 
-    socket.on('submitCrowdScore', async (payload: unknown) => {
-      await handleSubmit(socket, payload as SubmitCrowdScorePayload | undefined, opts).catch((err) => {
-        log(`submitCrowdScore unexpected error: ${err instanceof Error ? err.message : String(err)}`);
-        const sessionId = (payload as { sessionId?: unknown } | undefined)?.sessionId;
-        socket.emit('rejected', { sessionId, reason: 'internal-error' });
+    for (const event of ['submitCrowdScore', 'submitCrowdSnapshot']) {
+      socket.on(event, async (payload: unknown) => {
+        await handleSubmit(socket, payload, opts, event === 'submitCrowdSnapshot').catch((err) => {
+          log(`${event} unexpected error: ${err instanceof Error ? err.message : String(err)}`);
+          const sessionId = (payload as { sessionId?: unknown } | undefined)?.sessionId;
+          socket.emit('rejected', { sessionId, reason: 'internal-error' });
+        });
       });
-    });
+    }
 
     socket.on('endSession', async (payload: unknown) => {
       await handleEnd(socket, payload as EndSessionPayload | undefined, opts).catch((err) => {
@@ -199,102 +208,89 @@ export function attachCrowdNamespace(opts: CrowdNamespaceOptions): Namespace {
 
 async function handleSubmit(
   socket: Socket,
-  payload: SubmitCrowdScorePayload | undefined,
+  frame: unknown,
   opts: CrowdNamespaceOptions,
+  snapshot: boolean,
 ): Promise<void> {
   const data = socket.data as SocketData;
-  if (!isSubmitPayload(payload)) {
-    const sessionId = (payload as { sessionId?: unknown } | undefined)?.sessionId;
-    socket.emit('rejected', { sessionId, reason: 'invalid-payload' });
-    return;
-  }
+  const sessionId = (frame as { sessionId?: unknown } | undefined)?.sessionId;
+  const reject = (reason: string, details = {}) => {
+    socket.emit('rejected', { sessionId, reason, ...details });
+  };
 
-  // Per-match scope: a token bound to a matchUp may only score that matchUp.
-  if (data.boundMatchUpId && payload.matchUpId !== data.boundMatchUpId) {
-    socket.emit('rejected', { sessionId: payload.sessionId, reason: 'matchup-scope' });
-    return;
+  let payload: SubmitCrowdSnapshot | SubmitCrowdScorePayload;
+  if (snapshot) {
+    if (!opts.allowProviderSnapshots) return reject('snapshots-disabled');
+    if (data.audience !== 'provider') return reject('provider-required');
+    if (!isSnapshotPayload(frame)) return reject('invalid-payload');
+    if (data.boundTournamentId !== frame.tournamentId) return reject('tournament-scope');
+    payload = { ...frame, currentScore: withGameDisplay(frame.currentScore) };
+  } else {
+    if (!isSubmitPayload(frame)) return reject('invalid-payload');
+    payload = frame;
   }
+  if (data.boundMatchUpId && payload.matchUpId !== data.boundMatchUpId) return reject('matchup-scope');
 
   const rate = opts.userLimits.tryConsumeEvent(data.userId);
-  if (!rate.allowed) {
-    socket.emit('rejected', { sessionId: payload.sessionId, reason: 'rate-limited', retryAfter: rate.retryAfter });
-    return;
-  }
+  if (!rate.allowed) return reject('rate-limited', { retryAfter: rate.retryAfter });
 
   const existing = await opts.storage.getById(payload.sessionId);
-
-  if (!existing) {
-    if (!opts.userLimits.acquireSession(data.userId, payload.sessionId)) {
-      socket.emit('rejected', { sessionId: payload.sessionId, reason: 'too-many-sessions' });
-      return;
-    }
-    data.acquiredSessions.add(payload.sessionId);
-
-    await opts.storage.createSession({
-      sessionId: payload.sessionId,
-      matchUpId: payload.matchUpId,
-      tournamentId: payload.tournamentId,
-      userId: data.userId,
-      clientId: payload.clientId,
-      formatHint: payload.formatHint,
-      currentScore: payload.currentScore,
-      crowdScoredBy: resolveAttribution(data, payload.scorer),
-    });
-
-    const appended = await opts.storage.appendPoint({
-      sessionId: payload.sessionId,
-      expectedVersion: 0,
-      point: payload.point,
-      currentScore: payload.currentScore,
-    });
-    socket.emit('acked', { sessionId: appended.sessionId, version: appended.version });
-    return;
+  if (existing) {
+    if (existing.userId !== data.userId) return reject('not-owner');
+    if (existing.status !== 'active') return reject(`session-${existing.status}`);
+    if (isSnapshotSession(existing) !== snapshot) return reject('session-mode');
+    if (snapshot && !ownsSnapshot(data, existing)) return reject('not-owner');
+    if (snapshot && (existing.matchUpId !== payload.matchUpId || existing.tournamentId !== payload.tournamentId ||
+      existing.clientId !== payload.clientId)) return reject('session-scope');
+  } else if (snapshot && payload.expectedVersion !== 0) {
+    return reject('session-not-found');
   }
 
-  // Ownership check — a session is bound to the user who created it.
-  if (existing.userId !== data.userId) {
-    socket.emit('rejected', { sessionId: payload.sessionId, reason: 'not-owner' });
-    return;
-  }
-  if (existing.status !== 'active') {
-    socket.emit('rejected', { sessionId: payload.sessionId, reason: `session-${existing.status}` });
-    return;
-  }
-
-  if (!data.acquiredSessions.has(payload.sessionId)) {
-    if (!opts.userLimits.acquireSession(data.userId, payload.sessionId)) {
-      socket.emit('rejected', { sessionId: payload.sessionId, reason: 'too-many-sessions' });
-      return;
-    }
+  const acquired = !data.acquiredSessions.has(payload.sessionId);
+  if (acquired) {
+    if (!opts.userLimits.acquireSession(data.userId, payload.sessionId)) return reject('too-many-sessions');
     data.acquiredSessions.add(payload.sessionId);
   }
 
   try {
-    const appended = await opts.storage.appendPoint({
-      sessionId: payload.sessionId,
-      expectedVersion: payload.expectedVersion ?? existing.version,
-      point: payload.point,
-      currentScore: payload.currentScore,
-    });
-    socket.emit('acked', { sessionId: appended.sessionId, version: appended.version });
-    // A promoted session is the feed the TD follows: every point goes out on /live. (A new session is never
-    // promoted, so the create path above has nothing to publish.)
-    opts.fanout?.publish(appended);
-  } catch (err) {
-    if (err instanceof VersionConflictError) {
-      socket.emit('rejected', {
-        sessionId: payload.sessionId,
-        reason: 'version-conflict',
-        actualVersion: err.actualVersion,
+    const { sessionId, matchUpId, tournamentId, clientId, currentScore } = payload;
+    const expectedVersion = payload.expectedVersion ?? existing?.version ?? 0;
+    const create = { sessionId, matchUpId, tournamentId, clientId, currentScore, userId: data.userId };
+    let saved: CrowdScoringSession;
+    if ('point' in payload) {
+      if (!existing) {
+        await opts.storage.createSession({
+          ...create,
+          formatHint: payload.formatHint,
+          crowdScoredBy: resolveAttribution(data, payload.scorer),
+        });
+      }
+      saved = await opts.storage.appendPoint({
+        sessionId, expectedVersion: existing ? expectedVersion : 0, currentScore, point: payload.point,
       });
-      return;
+    } else if (!existing) {
+      saved = await opts.storage.createSnapshotSession({ ...create, crowdScoredBy: resolveAttribution(data, undefined) });
+    } else {
+      saved = await opts.storage.appendSnapshot({ sessionId, expectedVersion, currentScore });
     }
-    if (err instanceof SessionNotFoundError) {
-      socket.emit('rejected', { sessionId: payload.sessionId, reason: 'session-not-found' });
-      return;
+    socket.emit('acked', { sessionId, version: saved.version });
+    if (existing) opts.fanout?.publish(saved);
+  } catch (err) {
+    if (acquired) {
+      opts.userLimits.releaseSession(data.userId, payload.sessionId);
+      data.acquiredSessions.delete(payload.sessionId);
     }
+    if (err instanceof VersionConflictError) return reject('version-conflict', { actualVersion: err.actualVersion });
+    if (err instanceof SessionNotFoundError) return reject('session-not-found');
     throw err;
   }
+}
+
+// The principal on a provider token represents the whole provider, not the individual scorer.
+function ownsSnapshot(data: SocketData, session: CrowdScoringSession): boolean {
+  return data.audience === 'provider' && data.personId === session.crowdScoredBy?.personId &&
+    data.boundTournamentId === session.tournamentId &&
+    (!data.boundMatchUpId || data.boundMatchUpId === session.matchUpId);
 }
 
 async function handleEnd(
@@ -313,7 +309,7 @@ async function handleEnd(
     socket.emit('rejected', { sessionId: payload.sessionId, reason: 'session-not-found' });
     return;
   }
-  if (existing.userId !== data.userId) {
+  if (existing.userId !== data.userId || (isSnapshotSession(existing) && !ownsSnapshot(data, existing))) {
     socket.emit('rejected', { sessionId: payload.sessionId, reason: 'not-owner' });
     return;
   }

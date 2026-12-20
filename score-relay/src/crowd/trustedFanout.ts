@@ -38,6 +38,7 @@ export function crowdSessionToScoreUpdate(session: CrowdScoringSession): ScoreUp
     matchUpStatus: current.winningSide ? 'COMPLETED' : 'IN_PROGRESS',
     source: 'crowd',
     sessionId: session.sessionId,
+    crowdVersion: session.version,
   };
   if (session.formatHint) update.matchUpFormat = session.formatHint;
   if (current.winningSide) update.winningSide = current.winningSide;

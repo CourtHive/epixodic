@@ -69,6 +69,8 @@ export interface CrowdScoreSnapshot {
     setNumber: number;
     side1Score: number;
     side2Score: number;
+    side1PointScore?: string;
+    side2PointScore?: string;
     side1TiebreakScore?: number;
     side2TiebreakScore?: number;
     winningSide?: 1 | 2;
@@ -101,7 +103,7 @@ export interface CrowdScoringSession {
   trustedAt?: Date;
   /** Lifecycle status. */
   status: CrowdSessionStatus;
-  /** Optimistic concurrency token; increments on every appendPoint. */
+  /** Optimistic concurrency token; increments on each point or snapshot. */
   version: number;
   createdAt: Date;
   updatedAt: Date;
