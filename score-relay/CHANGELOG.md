@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/CourtHive/epixodic/compare/score-relay-v1.1.4...score-relay-v1.2.0) (2026-12-20)
+
+
+### Features
+
+* **relay:** accept versioned provider crowd score snapshots ([#669](https://github.com/CourtHive/epixodic/issues/669)) ([01ac1b7](https://github.com/CourtHive/epixodic/commit/01ac1b7d41a60effd54dd4ad54f9862a33813323))
+
 ## [1.1.4](https://github.com/CourtHive/epixodic/compare/score-relay-v1.1.3...score-relay-v1.1.4) (2026-12-20)
 
 
