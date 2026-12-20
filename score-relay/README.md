@@ -10,6 +10,46 @@ Trackers (mobile apps, crowdsourced users) connect to the `/tracker` Socket.IO n
 Trackers → /tracker namespace → in-memory store → /live namespace → TMX/TMA clients
 ```
 
+## Provider score snapshots
+
+The authenticated `/crowd` namespace accepts a complete scoreboard without a point winner when
+`CROWD_PROVIDER_SNAPSHOTS=true`. It defaults to off. Configure the normal crowd Postgres and JWT
+settings first. A signed `provider` token must identify a person and the specific tournament.
+A token scoped to one matchUp is accepted only for that matchUp.
+
+```ts
+socket.emit('submitCrowdSnapshot', {
+  sessionId: 'session-1',
+  tournamentId: 'tournament-1',
+  matchUpId: 'match-1',
+  clientId: 'desk-1',
+  expectedVersion: 0,
+  currentScore: {
+    sets: [{ setNumber: 1, side1Score: 3, side2Score: 2 }],
+    pointDisplay: ['30', '15'],
+  },
+});
+```
+
+Wait for `acked { sessionId, version }` before sending the next change. Use the returned version as
+`expectedVersion`. On a conflict, read the stored session and reconcile with the producer's current
+score before resuming. The relay cannot infer source order from a scoreboard. Filter repeated or
+stale observations at the producer.
+
+- A new snapshot session starts with expected version zero. Every accepted snapshot replaces the
+  score and increments the version. History remains empty. No point or official outcome is generated.
+- Include one to nine sequentially numbered sets. Optional tiebreak scores belong to the set. Send
+  `currentScore.winningSide` only on explicit completion. The relay projects a nonzero `pointDisplay`
+  into the active set for display clients.
+- A session retains its principal, person, client, tournament, matchUp and submission mode. Use a new
+  session to switch between snapshots and `submitCrowdScore`. The ordinary rate and session limits apply.
+- A session is unofficial. Only a promoted session broadcasts to `/live`, with `source: 'crowd'`,
+  `sessionId` and `crowdVersion`. REST remains the source of which sessions are active and trusted.
+  Demotion or cancellation retracts its cached frame. `endSession` closes the scorer's session.
+
+Before enabling a production feed, verify the tournament, draw, matchUp and side bindings at the source.
+The relay has no authoritative draw lookup. Its JWT scope checks cannot verify player identity or side order.
+
 ## Running locally
 
 ```bash

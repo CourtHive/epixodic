@@ -68,7 +68,7 @@ suite('/crowd namespace', () => {
    * failed in CI ("rejects when the expectedVersion is stale": internal-error, not version-conflict) the first
    * time the relay's suite ran there, and passed locally on timing alone.
    */
-  async function startNamespace(userLimits: UserLimits): Promise<void> {
+  async function startNamespace(userLimits: UserLimits, allowProviderSnapshots = true): Promise<void> {
     httpServer = createServer();
     io = new IoServer(httpServer);
     port = await new Promise<number>((resolve) => {
@@ -77,7 +77,7 @@ suite('/crowd namespace', () => {
         if (addr && typeof addr === 'object') resolve(addr.port);
       });
     });
-    attachCrowdNamespace({ io, storage, userLimits, jwtSecret: JWT_SECRET, fanout, logger: () => {} });
+    attachCrowdNamespace({ io, storage, userLimits, allowProviderSnapshots, jwtSecret: JWT_SECRET, fanout, logger: () => {} });
   }
 
   async function stopNamespace(): Promise<void> {
@@ -110,6 +110,103 @@ suite('/crowd namespace', () => {
       transports: ['websocket'],
     });
   }
+
+  describe('provider snapshots', () => {
+    const frame = {
+      sessionId: 'snapshot-session',
+      clientId: 'desk',
+      tournamentId: 'tour-1',
+      matchUpId: 'mu-1',
+      expectedVersion: 0,
+      currentScore: { sets: [{ setNumber: 1, side1Score: 3, side2Score: 2 }] },
+    };
+
+    function provider(claims: Record<string, unknown> = {}) {
+      return connect(mkToken('provider:test', {
+        aud: 'provider', personId: 'person-1', displayName: 'Test scorer', tournamentId: 'tour-1', ...claims,
+      }));
+    }
+
+    async function send(client: ClientSocket, payload: unknown, event = 'acked', submit = 'submitCrowdSnapshot') {
+      const result = nextEvent(client, event);
+      client.emit(submit, payload);
+      return result;
+    }
+
+    it('requires explicit enablement', async () => {
+      await stopNamespace();
+      await startNamespace(limits, false);
+      const client = provider();
+      expect(await send(client, frame, 'rejected')).toMatchObject({ reason: 'snapshots-disabled' });
+      expect(await storage.getById(frame.sessionId)).toBeUndefined();
+      client.disconnect();
+    });
+
+    it.each([
+      [{ aud: 'admin' }, 'provider-required'],
+      [{ aud: 'hiveid' }, 'provider-required'],
+      [{ tournamentId: undefined }, 'tournament-scope'],
+      [{ tournamentId: 'different' }, 'tournament-scope'],
+      [{ matchUpId: 'other' }, 'matchup-scope'],
+    ] as const)('checks token scope %#', async (claims, reason) => {
+      const client = provider(claims);
+      expect(await send(client, frame, 'rejected')).toMatchObject({ reason });
+      client.disconnect();
+    });
+
+    it('keeps tiebreak scores, compares versions, publishes changes and records zero inferred points', async () => {
+      const client = provider();
+      expect(await send(client, { ...frame, expectedVersion: 5 }, 'rejected')).toMatchObject({ reason: 'session-not-found' });
+      expect(await send(client, frame)).toMatchObject({ version: 1 });
+      expect(await send(client, frame, 'rejected')).toMatchObject({ reason: 'version-conflict', actualVersion: 1 });
+      await storage.promote(frame.sessionId, 'director');
+      const currentScore = { ...frame.currentScore, pointDisplay: ['4', '3'] };
+      expect(await send(client, { ...frame, currentScore, expectedVersion: 1 })).toMatchObject({ version: 2 });
+      const saved = await storage.getById(frame.sessionId);
+      expect(saved).toMatchObject({
+        version: 2, trusted: true, pointHistory: [],
+        currentScore: { sets: [{ side1PointScore: '4', side2PointScore: '3' }] },
+        crowdScoredBy: { personId: 'person-1', displayName: 'Test scorer', audience: 'provider' },
+      });
+      expect(fanout.publish).toHaveBeenCalledExactlyOnceWith(saved);
+      expect(await send(client, { ...frame, expectedVersion: 2, point: mkPoint() }, 'rejected', 'submitCrowdScore'))
+        .toMatchObject({ reason: 'session-mode' });
+      client.disconnect();
+    });
+
+    it('rejects a changed binding or a different person under the same provider principal', async () => {
+      const client = provider();
+      await send(client, frame);
+      for (const change of [{ clientId: 'different' }, { matchUpId: 'other' }]) {
+        expect(await send(client, { ...frame, ...change, expectedVersion: 1 }, 'rejected'))
+          .toMatchObject({ reason: 'session-scope' });
+      }
+      const second = provider({ personId: 'person-2' });
+      expect(await send(second, { ...frame, expectedVersion: 1 }, 'rejected')).toMatchObject({ reason: 'not-owner' });
+      expect(await send(second, { sessionId: frame.sessionId }, 'rejected', 'endSession')).toMatchObject({ reason: 'not-owner' });
+      expect(await storage.getById(frame.sessionId)).toMatchObject({ version: 1, status: 'active' });
+      client.disconnect();
+      second.disconnect();
+    });
+
+    it('cannot replace a point stream or send a point inside a snapshot', async () => {
+      const client = provider();
+      const withPoint = { ...frame, point: mkPoint() };
+      expect(await send(client, withPoint, 'rejected')).toMatchObject({ reason: 'invalid-payload' });
+      await send(client, withPoint, 'acked', 'submitCrowdScore');
+      expect(await send(client, { ...frame, expectedVersion: 1 }, 'rejected')).toMatchObject({ reason: 'session-mode' });
+      client.disconnect();
+    });
+
+    it('enforces concurrent session and event limits on snapshots', async () => {
+      await restartWith(new UserLimits({ eventsPerSecond: 2, maxConcurrentSessions: 1 }));
+      const client = provider();
+      await send(client, frame);
+      expect(await send(client, { ...frame, sessionId: 'too-many' }, 'rejected')).toMatchObject({ reason: 'too-many-sessions' });
+      expect(await send(client, { ...frame, expectedVersion: 1 }, 'rejected')).toMatchObject({ reason: 'rate-limited' });
+      client.disconnect();
+    });
+  });
 
   it('rejects connection without a token', async () => {
     const client = connect(undefined);

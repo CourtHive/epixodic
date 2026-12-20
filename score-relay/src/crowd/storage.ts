@@ -7,7 +7,7 @@
  *
  * Lifecycle:
  *   createSession        -> active
- *   appendPoint          -> active (version increments)
+ *   appendPoint / appendSnapshot -> active (version increments)
  *   cancelSession        -> cancelled-by-user
  *   cancelByMatchUpId    -> cancelled-by-td-finalize (TD-driven force-cancel)
  *   cancelStaleSince     -> cancelled-by-inactivity (background scheduler)
@@ -93,12 +93,21 @@ export class CrowdScoringStorage {
   constructor(private readonly pool: Pool) {}
 
   async createSession(input: CreateSessionInput): Promise<CrowdScoringSession> {
+    return this.insertSession(input, 0);
+  }
+
+  async createSnapshotSession(input: CreateSessionInput): Promise<CrowdScoringSession> {
+    return this.insertSession(input, 1);
+  }
+
+  private async insertSession(input: CreateSessionInput, initialVersion: 0 | 1): Promise<CrowdScoringSession> {
     const result = await this.pool.query<SessionRow>(
       `
       INSERT INTO crowd.crowd_scoring_sessions
         (session_id, matchup_id, tournament_id, user_id, client_id, format_hint, current_score,
-         scorer_person_id, scorer_display_name, scorer_audience, scorer_verified)
-      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
+         scorer_person_id, scorer_display_name, scorer_audience, scorer_verified, version)
+      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12)
+      ON CONFLICT (session_id) DO NOTHING
       RETURNING ${SELECT_COLS}
       `,
       [
@@ -113,8 +122,10 @@ export class CrowdScoringStorage {
         input.crowdScoredBy?.displayName ?? null,
         input.crowdScoredBy?.audience ?? null,
         input.crowdScoredBy?.verified ?? false,
+        initialVersion,
       ],
     );
+    if (!result.rowCount) await this.throwAppropriateConflict(input.sessionId, 0);
     return rowToSession(result.rows[0]);
   }
 
@@ -128,6 +139,7 @@ export class CrowdScoringStorage {
              updated_at    = NOW()
        WHERE session_id = $1
          AND version    = $2
+         AND (version = 0 OR point_history <> '[]'::jsonb)
          AND status     = 'active'
       RETURNING ${SELECT_COLS}
       `,
@@ -142,6 +154,19 @@ export class CrowdScoringStorage {
     if (result.rowCount === 0) {
       await this.throwAppropriateConflict(input.sessionId, input.expectedVersion);
     }
+    return rowToSession(result.rows[0]);
+  }
+
+  async appendSnapshot(input: Omit<AppendPointInput, 'point'>): Promise<CrowdScoringSession> {
+    const result = await this.pool.query<SessionRow>(
+      `UPDATE crowd.crowd_scoring_sessions
+          SET current_score = $3::jsonb, version = version + 1, updated_at = NOW()
+        WHERE session_id = $1 AND version = $2 AND status = 'active'
+          AND version > 0 AND point_history = '[]'::jsonb
+        RETURNING ${SELECT_COLS}`,
+      [input.sessionId, input.expectedVersion, JSON.stringify(input.currentScore)],
+    );
+    if (!result.rowCount) await this.throwAppropriateConflict(input.sessionId, input.expectedVersion);
     return rowToSession(result.rows[0]);
   }
 

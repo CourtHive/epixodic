@@ -246,7 +246,10 @@ if (crowdPostgresUrl) {
     // Promoted crowd sessions reach /live listeners (arena, TMX) the way tracker frames do.
     const crowdFanout = createTrustedCrowdFanout(io.of('/live'));
     const userLimits = new UserLimits({ eventsPerSecond: 5, maxConcurrentSessions: 3 });
-    attachCrowdNamespace({ io, storage: crowdStorage, userLimits, jwtSecret, es256Keys, fanout: crowdFanout });
+    attachCrowdNamespace({
+      io, storage: crowdStorage, userLimits, jwtSecret, es256Keys, fanout: crowdFanout,
+      allowProviderSnapshots: process.env.CROWD_PROVIDER_SNAPSHOTS === 'true',
+    });
     console.log(
       `[relay] /crowd namespace ready (JWT-gated; 5 events/sec/user, 3 sessions/user; ES256 keys: ${es256Keys.size})`,
     );
