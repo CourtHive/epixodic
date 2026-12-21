@@ -27,7 +27,7 @@ import { SessionNotFoundError, VersionConflictError } from './types.js';
 const SELECT_COLS = `
   session_id, matchup_id, tournament_id, user_id, client_id, format_hint,
   current_score, point_history, auto_promoted, trusted, trusted_by, trusted_at, status,
-  version, created_at, updated_at,
+  version, created_at, updated_at, score_received_at,
   scorer_person_id, scorer_display_name, scorer_audience, scorer_verified
 `;
 
@@ -48,6 +48,7 @@ interface SessionRow {
   version: number;
   created_at: Date;
   updated_at: Date;
+  score_received_at: Date | null;
   scorer_person_id: string | null;
   scorer_display_name: string | null;
   scorer_audience: string | null;
@@ -72,6 +73,7 @@ function rowToSession(row: SessionRow): CrowdScoringSession {
     version: row.version,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    scoreReceivedAt: row.score_received_at ?? undefined,
     crowdScoredBy: rowToCrowdScoredBy(row),
   };
 }
@@ -174,10 +176,10 @@ export class CrowdScoringStorage {
       INSERT INTO crowd.crowd_scoring_sessions
         (session_id, matchup_id, tournament_id, user_id, client_id, format_hint, current_score,
          scorer_person_id, scorer_display_name, scorer_audience, scorer_verified, version,
-         trusted, trusted_by, trusted_at, auto_promoted)
-      SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12,
+         trusted, trusted_by, trusted_at, auto_promoted, score_received_at)
+      SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::integer,
              promote, CASE WHEN promote THEN $13::text END, CASE WHEN promote THEN NOW() END,
-             CASE WHEN promote THEN TRUE END
+             CASE WHEN promote THEN TRUE END, CASE WHEN $12::integer > 0 THEN NOW() END
         FROM (SELECT $13::text IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM crowd.crowd_scoring_sessions
              WHERE tournament_id = $3 AND matchup_id = $2 AND status = 'active' AND trusted
@@ -213,6 +215,7 @@ export class CrowdScoringStorage {
          SET point_history = point_history || $3::jsonb,
              current_score = $4::jsonb,
              version       = version + 1,
+             score_received_at = NOW(),
              updated_at    = NOW()
        WHERE session_id = $1
          AND version    = $2
@@ -237,7 +240,7 @@ export class CrowdScoringStorage {
   async appendSnapshot(input: Omit<AppendPointInput, 'point'>): Promise<CrowdScoringSession> {
     const result = await this.pool.query<SessionRow>(
       `UPDATE crowd.crowd_scoring_sessions
-          SET current_score = $3::jsonb, version = version + 1, updated_at = NOW()
+          SET current_score = $3::jsonb, version = version + 1, score_received_at = NOW(), updated_at = NOW()
         WHERE session_id = $1 AND version = $2 AND status = 'active'
           AND version > 0 AND point_history = '[]'::jsonb
         RETURNING ${SELECT_COLS}`,

@@ -65,6 +65,19 @@ stale observations at the producer.
 Before enabling a production feed, verify the tournament, draw, matchUp and side bindings at the source.
 The relay has no authoritative draw lookup. Its JWT scope checks cannot verify player identity or side order.
 
+### Restoring a live scoreboard
+
+On first connection send a full current snapshot for each match already in play. On reconnect,
+reconcile the publisher’s own active sessions before sending anything. Reuse the original IDs
+and stored version for a continuing match. Send a new snapshot if the scoreboard has changed.
+Use the source's current state and filter late events. Never reconstruct missing points.
+
+A listener can join the tournament and fetch its active sessions immediately. Apply only trusted
+active scores and keep the higher version for a given session. Migration 006 adds `scoreReceivedAt`
+to REST rows and promoted `/live` frames. It is the relay's last accepted score time. Both a
+replayed frame and a newly promoted score retain the original time. Rows without a known receipt
+omit the field until the next score. `updatedAt` also includes trust changes.
+
 ### Tournament auto-promotion
 
 Migration 005 stores one opt-in policy per tournament and provider. Read it with

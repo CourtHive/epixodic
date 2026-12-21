@@ -40,6 +40,7 @@ export function crowdSessionToScoreUpdate(session: CrowdScoringSession): ScoreUp
     sessionId: session.sessionId,
     crowdVersion: session.version,
   };
+  if (session.scoreReceivedAt) update.scoreReceivedAt = session.scoreReceivedAt.toISOString();
   if (session.formatHint) update.matchUpFormat = session.formatHint;
   if (current.winningSide) update.winningSide = current.winningSide;
   return update;

@@ -108,6 +108,8 @@ export interface CrowdScoringSession {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  /** Last accepted score at the relay. Absent before the first score and on legacy sessions. */
+  scoreReceivedAt?: Date;
   /** HiveID-or-admin attribution, when known. See `CrowdScorerAttribution`. */
   crowdScoredBy?: CrowdScorerAttribution;
 }

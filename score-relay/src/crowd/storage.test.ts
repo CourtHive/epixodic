@@ -70,10 +70,37 @@ suite('CrowdScoringStorage', () => {
       expect(session.userId).toBe(input.userId);
       expect(session.status).toBe('active');
       expect(session.version).toBe(0);
+      expect(session.scoreReceivedAt).toBeUndefined();
       expect(session.trusted).toBe(false);
       expect(session.pointHistory).toEqual([]);
       expect(session.currentScore).toEqual(input.currentScore);
     });
+  });
+
+  it('ages snapshots by receipt even across promotion, demotion and stale writes', async () => {
+    const input = newSessionInput({
+      userId: 'provider:venue',
+      crowdScoredBy: { audience: 'provider-feed', personId: null, displayName: 'Venue', verified: false },
+      currentScore: { sets: [{ setNumber: 1, side1Score: 3, side2Score: 0 }] },
+    });
+    const created = await storage.createSnapshotSession(input);
+    const { sessionId } = created;
+    expect(created.scoreReceivedAt).toEqual(created.createdAt);
+    const earlier = new Date('2026-01-01T00:00:00Z');
+    await pool.query('UPDATE crowd.crowd_scoring_sessions SET score_received_at = $1 WHERE session_id = $2',
+      [earlier, sessionId]);
+    expect((await storage.promote(sessionId, 'director')).scoreReceivedAt).toEqual(earlier);
+    expect((await storage.demote(sessionId)).scoreReceivedAt).toEqual(earlier);
+    const currentScore = { sets: [{ setNumber: 1, side1Score: 3, side2Score: 1 }] };
+    await expect(storage.appendSnapshot({ sessionId, expectedVersion: 0, currentScore })).rejects.toThrow(
+      VersionConflictError,
+    );
+    expect((await storage.getById(sessionId))?.scoreReceivedAt).toEqual(earlier);
+    const next = await storage.appendSnapshot({ sessionId, expectedVersion: 1, currentScore });
+    expect(next.scoreReceivedAt).toEqual(next.updatedAt);
+    expect(next.scoreReceivedAt).not.toEqual(earlier);
+    const [rest] = await storage.getByTournamentId(input.tournamentId, { activeOnly: true });
+    expect(rest.scoreReceivedAt).toEqual(next.scoreReceivedAt);
   });
 
   describe('appendPoint', () => {
@@ -88,6 +115,7 @@ suite('CrowdScoringStorage', () => {
       });
 
       expect(next.version).toBe(1);
+      expect(next.scoreReceivedAt).toEqual(next.updatedAt);
       expect(next.pointHistory).toHaveLength(1);
       expect(next.pointHistory[0].winner).toBe(1);
       expect(next.currentScore.pointDisplay).toEqual(['15', '0']);
