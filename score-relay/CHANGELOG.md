@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/CourtHive/epixodic/compare/score-relay-v1.2.0...score-relay-v1.3.0) (2026-12-21)
+
+
+### Features
+
+* **relay:** accept one authorized provider feed per tournament match ([#674](https://github.com/CourtHive/epixodic/issues/674)) ([268f7c8](https://github.com/CourtHive/epixodic/commit/268f7c8e355c0e071e0d9a9601e98f060923f70f))
+
 ## [1.2.0](https://github.com/CourtHive/epixodic/compare/score-relay-v1.1.4...score-relay-v1.2.0) (2026-12-20)
 
 
