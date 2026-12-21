@@ -14,9 +14,8 @@
  * returns JSON with a 2xx success / 4xx client-error / 5xx server-error.
  *
  * Authentication: any valid JWT issued by competition-factory-server.
- * Role gating (TD-only) is intentionally out of scope here — the
- * planning doc treats any logged-in user as eligible to promote in
- * Phase 3; tighter rules land in Phase 4.
+ * Organization feeds require a separate administrator to manage trust.
+ * Other sessions retain the existing promotion rules.
  */
 
 import { JwtVerificationError, resolvePrincipal, verifyJwt, type JwtPayload } from './jwtVerify.js';
@@ -25,6 +24,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { TrustedCrowdFanout } from './trustedFanout.js';
 import type { CrowdScoringStorage } from './storage.js';
 import { SessionNotFoundError } from './types.js';
+import { feedScope, managesFeed, ownsFeed } from './providerFeed.js';
 import type { KeyObject } from 'node:crypto';
 import { URL } from 'node:url';
 
@@ -83,6 +83,11 @@ async function handle(
 ): Promise<void> {
   const parsed = parseUrl(url);
   const method = req.method ?? 'GET';
+  const feed = feedScope(_payload);
+  if (_payload.providerFeed !== undefined && !feed) {
+    respondJson(res, 403, { error: 'invalid-provider-feed' });
+    return;
+  }
 
   // GET /api/crowd-sessions?matchUpId=... | ?tournamentId=...
   if (parsed.pathname === '/api/crowd-sessions' && method === 'GET') {
@@ -91,6 +96,11 @@ async function handle(
     const activeOnly = parsed.searchParams.get('activeOnly') === 'true';
     const trustedOnly = parsed.searchParams.get('trustedOnly') === 'true';
 
+    if (feed && (tournamentId !== feed.tournamentId || matchUpId)) {
+      respondJson(res, 403, { error: 'tournament-scope-mismatch' });
+      return;
+    }
+
     if (matchUpId) {
       const sessions = await opts.storage.getByMatchUpId(matchUpId, { activeOnly });
       respondJson(res, 200, { sessions });
@@ -98,7 +108,8 @@ async function handle(
     }
     if (tournamentId) {
       const sessions = await opts.storage.getByTournamentId(tournamentId, { activeOnly, trustedOnly });
-      respondJson(res, 200, { sessions });
+      respondJson(res, 200, { sessions: feed ? sessions.filter(row =>
+        row.tournamentId === feed.tournamentId && feed.matchUpIds.has(row.matchUpId)) : sessions });
       return;
     }
     respondJson(res, 400, { error: 'matchUpId-or-tournamentId-required' });
@@ -111,6 +122,16 @@ async function handle(
   const sessionMatch = /^\/api\/crowd-sessions\/([^/]+)(?:\/(promote|demote))?$/.exec(parsed.pathname);
   if (sessionMatch) {
     const [, sessionId, action] = sessionMatch;
+    const target = await opts.storage.getById(sessionId);
+    if (!target) {
+      respondJson(res, 404, { error: 'session-not-found' });
+      return;
+    }
+    if (feed ? method !== 'DELETE' || !!action || !ownsFeed(feed, target)
+      : target.crowdScoredBy?.audience === 'provider-feed' && !managesFeed(_payload, target)) {
+      respondJson(res, 403, { error: 'provider-feed-scope' });
+      return;
+    }
 
     if (method === 'POST' && action === 'promote') {
       const trustedBy = resolvePrincipal(_payload) ?? 'unknown';
@@ -118,12 +139,9 @@ async function handle(
       // their tournament scope — enforced from the token, so the relay needs no
       // tournament→provider mapping.
       const scopeTournamentId = typeof _payload.tournamentId === 'string' ? _payload.tournamentId : undefined;
-      if (scopeTournamentId) {
-        const existing = await opts.storage.getById(sessionId);
-        if (existing && existing.tournamentId !== scopeTournamentId) {
-          respondJson(res, 403, { error: 'tournament-scope-mismatch' });
-          return;
-        }
+      if (scopeTournamentId && target.tournamentId !== scopeTournamentId) {
+        respondJson(res, 403, { error: 'tournament-scope-mismatch' });
+        return;
       }
       try {
         const session = await opts.storage.promote(sessionId, trustedBy);

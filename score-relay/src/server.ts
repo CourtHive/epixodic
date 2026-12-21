@@ -251,7 +251,7 @@ if (crowdPostgresUrl) {
       allowProviderSnapshots: process.env.CROWD_PROVIDER_SNAPSHOTS === 'true',
     });
     console.log(
-      `[relay] /crowd namespace ready (JWT-gated; 5 events/sec/user, 3 sessions/user; ES256 keys: ${es256Keys.size})`,
+      `[relay] /crowd namespace ready (individual: 5/s, 3 sessions. Provider feed: 50/s/tournament, 100/s/provider. ES256 keys: ${es256Keys.size})`,
     );
 
     crowdRestApi = createCrowdRestApi({ storage: crowdStorage, jwtSecret, es256Keys, fanout: crowdFanout });

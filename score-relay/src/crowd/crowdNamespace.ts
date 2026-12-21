@@ -44,6 +44,7 @@ import { isSnapshotPayload, isSnapshotSession, withGameDisplay, type SubmitCrowd
 import { isValidSubmitPayload } from './submitPayload.js';
 import type { CrowdScoringStorage } from './storage.js';
 import type { UserLimits } from './userLimits.js';
+import { feedScope, FeedLimits, ownsFeed, type FeedScope } from './providerFeed.js';
 
 type CrowdAudience = 'admin' | 'hiveid' | 'provider';
 
@@ -104,6 +105,7 @@ interface SocketData {
   boundMatchUpId?: string;
   boundTournamentId?: string;
   acquiredSessions: Set<string>;
+  feed?: FeedScope;
 }
 
 const NAMESPACE_PATH = '/crowd';
@@ -112,6 +114,7 @@ export function attachCrowdNamespace(opts: CrowdNamespaceOptions): Namespace {
   const log = opts.logger ?? ((m: string) => console.log(`[crowd-ns] ${m}`));
 
   const ns = opts.io.of(NAMESPACE_PATH);
+  const limits = new FeedLimits();
 
   ns.use((socket, next) => {
     const token = extractToken(socket);
@@ -140,9 +143,13 @@ export function attachCrowdNamespace(opts: CrowdNamespaceOptions): Namespace {
       return;
     }
     const audience = resolveAudience(payload);
+    const feed = feedScope(payload);
+    if (payload.providerFeed !== undefined && !feed) return next(new Error('invalid-provider-feed'));
     let personId: string | undefined;
     let displayName: string | undefined;
-    if (audience === 'hiveid' || audience === 'provider') {
+    if (feed) {
+      displayName = typeof payload.displayName === 'string' ? payload.displayName : undefined;
+    } else if (audience === 'hiveid' || audience === 'provider') {
       const claimed = typeof payload.personId === 'string' ? payload.personId : undefined;
       if (!claimed) {
         log(`reject ${socket.id}: missing-person-id`);
@@ -168,6 +175,7 @@ export function attachCrowdNamespace(opts: CrowdNamespaceOptions): Namespace {
       boundMatchUpId,
       boundTournamentId: typeof payload.tournamentId === 'string' ? payload.tournamentId : undefined,
       acquiredSessions: new Set<string>(),
+      feed,
     };
     next();
   });
@@ -178,7 +186,7 @@ export function attachCrowdNamespace(opts: CrowdNamespaceOptions): Namespace {
 
     for (const event of ['submitCrowdScore', 'submitCrowdSnapshot']) {
       socket.on(event, async (payload: unknown) => {
-        await handleSubmit(socket, payload, opts, event === 'submitCrowdSnapshot').catch((err) => {
+        await handleSubmit(socket, payload, opts, event === 'submitCrowdSnapshot', limits).catch((err) => {
           log(`${event} unexpected error: ${err instanceof Error ? err.message : String(err)}`);
           const sessionId = (payload as { sessionId?: unknown } | undefined)?.sessionId;
           socket.emit('rejected', { sessionId, reason: 'internal-error' });
@@ -211,6 +219,7 @@ async function handleSubmit(
   frame: unknown,
   opts: CrowdNamespaceOptions,
   snapshot: boolean,
+  limits: FeedLimits,
 ): Promise<void> {
   const data = socket.data as SocketData;
   const sessionId = (frame as { sessionId?: unknown } | undefined)?.sessionId;
@@ -219,6 +228,8 @@ async function handleSubmit(
   };
 
   let payload: SubmitCrowdSnapshot | SubmitCrowdScorePayload;
+  if (data.feed && !snapshot) return reject('snapshot-required');
+  if (data.feed && Date.now() >= data.feed.expires) return reject('expired');
   if (snapshot) {
     if (!opts.allowProviderSnapshots) return reject('snapshots-disabled');
     if (data.audience !== 'provider') return reject('provider-required');
@@ -230,8 +241,9 @@ async function handleSubmit(
     payload = frame;
   }
   if (data.boundMatchUpId && payload.matchUpId !== data.boundMatchUpId) return reject('matchup-scope');
+  if (data.feed && !data.feed.matchUpIds.has(payload.matchUpId)) return reject('matchup-scope');
 
-  const rate = opts.userLimits.tryConsumeEvent(data.userId);
+  const rate = data.feed ? limits.consume(data.feed) : opts.userLimits.tryConsumeEvent(data.userId);
   if (!rate.allowed) return reject('rate-limited', { retryAfter: rate.retryAfter });
 
   const existing = await opts.storage.getById(payload.sessionId);
@@ -246,7 +258,7 @@ async function handleSubmit(
     return reject('session-not-found');
   }
 
-  const acquired = !data.acquiredSessions.has(payload.sessionId);
+  const acquired = !data.feed && !data.acquiredSessions.has(payload.sessionId);
   if (acquired) {
     if (!opts.userLimits.acquireSession(data.userId, payload.sessionId)) return reject('too-many-sessions');
     data.acquiredSessions.add(payload.sessionId);
@@ -280,6 +292,9 @@ async function handleSubmit(
       opts.userLimits.releaseSession(data.userId, payload.sessionId);
       data.acquiredSessions.delete(payload.sessionId);
     }
+    if (data.feed && (err as { constraint?: string })?.constraint === 'idx_crowd_active_provider_feed') {
+      return reject('feed-already-active');
+    }
     if (err instanceof VersionConflictError) return reject('version-conflict', { actualVersion: err.actualVersion });
     if (err instanceof SessionNotFoundError) return reject('session-not-found');
     throw err;
@@ -288,6 +303,7 @@ async function handleSubmit(
 
 // The principal on a provider token represents the whole provider, not the individual scorer.
 function ownsSnapshot(data: SocketData, session: CrowdScoringSession): boolean {
+  if (data.feed) return ownsFeed(data.feed, session);
   return data.audience === 'provider' && data.personId === session.crowdScoredBy?.personId &&
     data.boundTournamentId === session.tournamentId &&
     (!data.boundMatchUpId || data.boundMatchUpId === session.matchUpId);
@@ -309,11 +325,16 @@ async function handleEnd(
     socket.emit('rejected', { sessionId: payload.sessionId, reason: 'session-not-found' });
     return;
   }
+  if (data.feed && (Date.now() >= data.feed.expires || !ownsFeed(data.feed, existing))) {
+    socket.emit('rejected', { sessionId: payload.sessionId, reason: 'not-owner' });
+    return;
+  }
   if (existing.userId !== data.userId || (isSnapshotSession(existing) && !ownsSnapshot(data, existing))) {
     socket.emit('rejected', { sessionId: payload.sessionId, reason: 'not-owner' });
     return;
   }
-  await opts.storage.cancelSession(payload.sessionId);
+  const cancelled = await opts.storage.cancelSession(payload.sessionId);
+  if (cancelled) opts.fanout?.retract(cancelled);
   opts.userLimits.releaseSession(data.userId, payload.sessionId);
   data.acquiredSessions.delete(payload.sessionId);
   socket.emit('sessionEnded', { sessionId: payload.sessionId });
@@ -352,6 +373,9 @@ function resolveAttribution(
   data: SocketData,
   payloadScorer: SubmitCrowdScorePayload['scorer'],
 ): CrowdScorerAttribution | undefined {
+  if (data.feed) {
+    return { personId: null, displayName: data.displayName ?? '', audience: 'provider-feed', verified: false };
+  }
   if (data.audience === 'hiveid' || data.audience === 'provider') {
     // JWT personId is the source of truth — the client's scorer block
     // is informational, never trusted to override the JWT-attested id.

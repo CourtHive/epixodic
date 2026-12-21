@@ -133,6 +133,48 @@ suite('/crowd namespace', () => {
       return result;
     }
 
+    const roster = Array.from({ length: 12 }, (_, i) => 'mu-' + (i + 1));
+    const feedClaims = {
+      aud: 'provider', providerId: 'test', tournamentId: 'tour-1', providerFeed: true,
+      displayName: 'Venue', exp: Math.floor(Date.now() / 1000) + 3600, matchUpIds: roster,
+    };
+
+    it('admits every listed match, preserves attribution and excludes out-of-scope writes', async () => {
+      const client = connect(mkToken('provider:test', feedClaims));
+      for (const matchUpId of roster) {
+        const payload = { ...frame, matchUpId, sessionId: 'feed-' + matchUpId };
+        expect(await send(client, payload)).toMatchObject({ sessionId: payload.sessionId, version: 1 });
+      }
+      expect(limits.activeSessionCount('provider:test')).toBe(0);
+      const row = await storage.getById('feed-mu-1');
+      expect(row).toMatchObject({ trusted: false, pointHistory: [], crowdScoredBy: {
+        audience: 'provider-feed', personId: null, displayName: 'Venue', verified: false,
+      } });
+      expect(await send(client, { ...frame, matchUpId: 'other' }, 'rejected')).toMatchObject({ reason: 'matchup-scope' });
+      expect(await send(client, { ...frame, tournamentId: 'other' }, 'rejected')).toMatchObject({ reason: 'tournament-scope' });
+      expect(await send(client, frame, 'rejected', 'submitCrowdScore')).toMatchObject({ reason: 'snapshot-required' });
+      expect(await send(client, frame, 'rejected')).toMatchObject({ reason: 'feed-already-active' });
+      expect(await send(client, { ...frame, sessionId: 'feed-mu-1', expectedVersion: 1 })).toMatchObject({ version: 2 });
+      const sibling = connect(mkToken('provider:test', { ...feedClaims, matchUpIds: ['mu-2'] }));
+      expect(await send(sibling, { sessionId: 'feed-mu-1' }, 'rejected', 'endSession')).toMatchObject({ reason: 'not-owner' });
+      const named = provider();
+      expect(await send(named, { ...frame, sessionId: 'feed-mu-1', expectedVersion: 2 }, 'rejected')).toMatchObject({ reason: 'not-owner' });
+      expect(await send(client, { sessionId: 'feed-mu-1' }, 'sessionEnded', 'endSession')).toMatchObject({ sessionId: 'feed-mu-1' });
+      expect(await send(client, frame)).toMatchObject({ version: 1 });
+      client.disconnect();
+      sibling.disconnect();
+      named.disconnect();
+    });
+
+    it.each([{ providerId: 'other' }, { matchUpIds: [] }, { personId: 'someone' }, { exp: undefined }])(
+      'rejects malformed provider feed scope %#', async changes => {
+        const client = connect(mkToken('provider:test', { ...feedClaims, ...changes }));
+        const error = await nextEvent<Error>(client, 'connect_error');
+        expect(error.message).toBe('invalid-provider-feed');
+        client.disconnect();
+      },
+    );
+
     it('requires explicit enablement', async () => {
       await stopNamespace();
       await startNamespace(limits, false);
