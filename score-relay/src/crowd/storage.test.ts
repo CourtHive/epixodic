@@ -35,6 +35,17 @@ suite('CrowdScoringStorage', () => {
     await pool.query('TRUNCATE crowd.crowd_scoring_sessions');
   });
 
+  it('removes replay frames only for the sessions closed by finalization or expiry', async () => {
+    const removed: string[] = [];
+    const db = new CrowdScoringStorage(pool, row => removed.push(row.sessionId));
+    await db.createSession(newSessionInput({ sessionId: 'first', matchUpId: 'first' }));
+    await db.createSession(newSessionInput({ sessionId: 'second', matchUpId: 'second' }));
+    await db.cancelByMatchUpId('first');
+    expect(removed).toEqual(['first']);
+    await db.cancelStaleSince(new Date(Date.now() + 10000));
+    expect(removed).toEqual(['first', 'second']);
+  });
+
   function newSessionInput(overrides: Partial<Parameters<CrowdScoringStorage['createSession']>[0]> = {}) {
     const id = `sess-${Math.random().toString(36).slice(2, 10)}`;
     return {

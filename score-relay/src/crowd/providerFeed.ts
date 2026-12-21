@@ -47,13 +47,14 @@ export function ownsFeed(scope: FeedScope, row: CrowdScoringSession): boolean {
 }
 
 // A feed can withdraw its own sessions. Only a separate operator can promote one.
-export function managesFeed(payload: JwtPayload, row: CrowdScoringSession): boolean {
+export function managesFeed(payload: JwtPayload, row: Pick<CrowdScoringSession, 'userId' | 'tournamentId'>): boolean {
+  if (payload.providerSelectionRequired || (payload.tournamentId != null && payload.tournamentId !== row.tournamentId))
+    return false;
   const audiences = normalizeAudiences(payload.aud);
   if (!audiences.includes('admin') || audiences.includes('provider') || !Array.isArray(payload.roles)) return false;
   if (payload.roles.includes('superadmin')) return true;
   const provider = payload.providerId;
-  if (typeof provider !== 'string' || 'provider:' + provider !== row.userId || payload.providerSelectionRequired)
-    return false;
+  if (typeof provider !== 'string' || 'provider:' + provider !== row.userId) return false;
   // A bare DIRECTOR association does not prove assignment to this specific tournament.
   return (
     Array.isArray(payload.providerAssociations) &&

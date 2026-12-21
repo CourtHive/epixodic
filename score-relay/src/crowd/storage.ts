@@ -14,7 +14,7 @@
  *   promote              -> active, trusted = TRUE
  */
 
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type {
   AppendPointInput,
   CreateSessionInput,
@@ -26,7 +26,7 @@ import { SessionNotFoundError, VersionConflictError } from './types.js';
 
 const SELECT_COLS = `
   session_id, matchup_id, tournament_id, user_id, client_id, format_hint,
-  current_score, point_history, trusted, trusted_by, trusted_at, status,
+  current_score, point_history, auto_promoted, trusted, trusted_by, trusted_at, status,
   version, created_at, updated_at,
   scorer_person_id, scorer_display_name, scorer_audience, scorer_verified
 `;
@@ -40,6 +40,7 @@ interface SessionRow {
   format_hint: string | null;
   current_score: unknown;
   point_history: unknown;
+  auto_promoted: boolean | null;
   trusted: boolean;
   trusted_by: string | null;
   trusted_at: Date | null;
@@ -64,6 +65,7 @@ function rowToSession(row: SessionRow): CrowdScoringSession {
     currentScore: (row.current_score as CrowdScoringSession['currentScore']) ?? {},
     pointHistory: (row.point_history as CrowdScoringSession['pointHistory']) ?? [],
     trusted: row.trusted,
+    ...(row.auto_promoted === true && { autoPromoted: true }),
     trustedBy: row.trusted_by ?? undefined,
     trustedAt: row.trusted_at ?? undefined,
     status: row.status as CrowdSessionStatus,
@@ -91,23 +93,96 @@ function rowToCrowdScoredBy(row: SessionRow): CrowdScorerAttribution | undefined
 }
 
 export class CrowdScoringStorage {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly retract?: (session: Pick<CrowdScoringSession, 'sessionId' | 'matchUpId'>) => void,
+  ) {}
 
   async createSession(input: CreateSessionInput): Promise<CrowdScoringSession> {
     return this.insertSession(input, 0);
   }
 
   async createSnapshotSession(input: CreateSessionInput): Promise<CrowdScoringSession> {
-    return this.insertSession(input, 1);
+    if (input.crowdScoredBy?.audience !== 'provider-feed') return this.insertSession(input, 1);
+    return this.withPolicyLock(input.tournamentId, input.userId, async (client) => {
+      const policy = await this.policy(input.tournamentId, input.userId, client);
+      return this.insertSession(input, 1, client, policy?.enabled ? policy.changed_by : undefined);
+    });
   }
 
-  private async insertSession(input: CreateSessionInput, initialVersion: 0 | 1): Promise<CrowdScoringSession> {
-    const result = await this.pool.query<SessionRow>(
+  private async policy(tournamentId: string, userId: string, db: Pool | PoolClient) {
+    const result = await db.query<{ enabled: boolean; changed_by: string }>(
+      'SELECT enabled, changed_by FROM crowd.provider_feed_policy WHERE tournament_id = $1 AND user_id = $2',
+      [tournamentId, userId],
+    );
+    return result.rows[0];
+  }
+
+  async autoPromotes(tournamentId: string, userId: string): Promise<boolean> {
+    return !!(await this.policy(tournamentId, userId, this.pool))?.enabled;
+  }
+
+  // Serialize a first snapshot with a concurrent toggle, even before a policy exists.
+  // Later versions retain their session's decision and do not need a policy read.
+  private async withPolicyLock<T>(tournamentId: string, userId: string, fn: (client: PoolClient) => Promise<T>) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', [tournamentId, userId]);
+      const result = await fn(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async setAutoPromote(tournamentId: string, userId: string, enabled: boolean, operator: string) {
+    return this.withPolicyLock(tournamentId, userId, async (client) => {
+      await client.query(
+        `INSERT INTO crowd.provider_feed_policy (tournament_id, user_id, enabled, changed_by)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (tournament_id, user_id) DO UPDATE
+           SET enabled = EXCLUDED.enabled, changed_by = EXCLUDED.changed_by, changed_at = NOW()`,
+        [tournamentId, userId, enabled, operator],
+      );
+      // Do not reset the inactivity clock or version. Leave manual decisions alone.
+      const changed = await client.query<SessionRow>(
+        `UPDATE crowd.crowd_scoring_sessions AS target
+            SET auto_promoted = CASE WHEN $3 THEN TRUE END, trusted = $3,
+                trusted_by = CASE WHEN $3 THEN $4::text END, trusted_at = CASE WHEN $3 THEN NOW() END
+          WHERE tournament_id = $1 AND user_id = $2 AND status = 'active' AND scorer_audience = 'provider-feed'
+            AND (($3 AND NOT trusted AND auto_promoted IS NULL AND NOT EXISTS (
+              SELECT 1 FROM crowd.crowd_scoring_sessions other WHERE other.tournament_id = $1
+                AND other.matchup_id = target.matchup_id AND other.trusted AND other.status = 'active'
+            )) OR (NOT $3 AND auto_promoted IS TRUE))
+          RETURNING ${SELECT_COLS}`,
+        [tournamentId, userId, enabled, operator],
+      );
+      return changed.rows.map(rowToSession);
+    });
+  }
+
+  private async insertSession(
+    input: CreateSessionInput, initialVersion: 0 | 1, db: Pool | PoolClient = this.pool, operator?: string,
+  ): Promise<CrowdScoringSession> {
+    const result = await db.query<SessionRow>(
       `
       INSERT INTO crowd.crowd_scoring_sessions
         (session_id, matchup_id, tournament_id, user_id, client_id, format_hint, current_score,
-         scorer_person_id, scorer_display_name, scorer_audience, scorer_verified, version)
-      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12)
+         scorer_person_id, scorer_display_name, scorer_audience, scorer_verified, version,
+         trusted, trusted_by, trusted_at, auto_promoted)
+      SELECT $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12,
+             promote, CASE WHEN promote THEN $13::text END, CASE WHEN promote THEN NOW() END,
+             CASE WHEN promote THEN TRUE END
+        FROM (SELECT $13::text IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM crowd.crowd_scoring_sessions
+             WHERE tournament_id = $3 AND matchup_id = $2 AND status = 'active' AND trusted
+        ) AS promote) decision
+       WHERE TRUE
       ON CONFLICT (session_id) DO NOTHING
       RETURNING ${SELECT_COLS}
       `,
@@ -124,9 +199,10 @@ export class CrowdScoringStorage {
         input.crowdScoredBy?.audience ?? null,
         input.crowdScoredBy?.verified ?? false,
         initialVersion,
+        operator ?? null,
       ],
     );
-    if (!result.rowCount) await this.throwAppropriateConflict(input.sessionId, 0);
+    if (!result.rowCount) await this.throwAppropriateConflict(input.sessionId, 0, db);
     return rowToSession(result.rows[0]);
   }
 
@@ -171,8 +247,16 @@ export class CrowdScoringStorage {
     return rowToSession(result.rows[0]);
   }
 
-  private async throwAppropriateConflict(sessionId: string, expectedVersion: number): Promise<never> {
-    const session = await this.getById(sessionId);
+  private async throwAppropriateConflict(
+    sessionId: string,
+    expectedVersion: number,
+    db: Pool | PoolClient = this.pool,
+  ): Promise<never> {
+    const result = await db.query<{ version: number }>(
+      'SELECT version FROM crowd.crowd_scoring_sessions WHERE session_id = $1',
+      [sessionId],
+    );
+    const session = result.rows[0];
     if (!session) throw new SessionNotFoundError(sessionId);
     throw new VersionConflictError(sessionId, expectedVersion, session.version);
   }
@@ -214,6 +298,7 @@ export class CrowdScoringStorage {
       `
       UPDATE crowd.crowd_scoring_sessions
          SET trusted    = TRUE,
+             auto_promoted = FALSE,
              trusted_by = $2,
              trusted_at = NOW(),
              updated_at = NOW()
@@ -231,6 +316,7 @@ export class CrowdScoringStorage {
       `
       UPDATE crowd.crowd_scoring_sessions
          SET trusted    = FALSE,
+             auto_promoted = FALSE,
              trusted_by = NULL,
              trusted_at = NULL,
              updated_at = NOW()
@@ -260,9 +346,11 @@ export class CrowdScoringStorage {
              updated_at = NOW()
        WHERE matchup_id = $1
          AND status     = 'active'
+      RETURNING session_id, matchup_id
       `,
       [matchUpId],
     );
+    for (const row of result.rows) this.retract?.({ sessionId: row.session_id, matchUpId: row.matchup_id });
     return result.rowCount ?? 0;
   }
 
@@ -278,9 +366,11 @@ export class CrowdScoringStorage {
              updated_at = NOW()
        WHERE status     = 'active'
          AND updated_at < $1
+      RETURNING session_id, matchup_id
       `,
       [cutoff],
     );
+    for (const row of result.rows) this.retract?.({ sessionId: row.session_id, matchUpId: row.matchup_id });
     return result.rowCount ?? 0;
   }
 

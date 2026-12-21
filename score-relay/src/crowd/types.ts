@@ -99,6 +99,7 @@ export interface CrowdScoringSession {
   pointHistory: CrowdPoint[];
   /** TD-promoted feeds may be consumed by predictive scheduling. */
   trusted: boolean;
+  autoPromoted?: boolean;
   trustedBy?: string;
   trustedAt?: Date;
   /** Lifecycle status. */
