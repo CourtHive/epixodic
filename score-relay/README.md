@@ -14,8 +14,23 @@ Trackers → /tracker namespace → in-memory store → /live namespace → TMX/
 
 The authenticated `/crowd` namespace accepts a complete scoreboard without a point winner when
 `CROWD_PROVIDER_SNAPSHOTS=true`. It defaults to off. Configure the normal crowd Postgres and JWT
-settings first. A signed `provider` token must identify a person and the specific tournament.
-A token scoped to one matchUp is accepted only for that matchUp.
+settings first. An organizational publisher requests a signed `provider` token from CFS with
+`POST /auth/provider-scoring-token` and a body like
+`{ "tournamentId": "tournament-1", "providerFeed": true, "matchUpIds": ["match-1", "match-2"] }`.
+The caller must administer the owning provider or be a superadmin. CFS checks each match against
+the tournament draw. The feed carries the organization name. No individual HiveID, Person ID or
+email attestation is needed. Authenticate on `/crowd` with the returned token.
+
+- Request batches of at most 96 distinct IDs and 4096 bytes of JSON per roster. Use additional
+  tokens for larger draws and refresh the roster for newly added matches. Keep credentials on
+  the provider backend. Tokens authorize snapshots only and expire even on an open socket.
+- One active organizational feed per match is enforced across connections by migration 004.
+  Budget 50 updates per second per tournament and 100 per second across a provider. Coalesce
+  bursts and use `retryAfter` as an absolute Unix time in milliseconds. A reconnect resumes the same session ID.
+- The feed may list sessions on its signed roster and withdraw its own sessions. Only a separate
+  superadmin or administrator acting for the owning provider may manage trust for those feeds.
+- Existing tokens for an individually attested person keep the normal three-session and
+  five-updates-per-second limits. A match-scoped token applies only to that match.
 
 ```ts
 socket.emit('submitCrowdSnapshot', {
@@ -41,8 +56,8 @@ stale observations at the producer.
 - Include one to nine sequentially numbered sets. Optional tiebreak scores belong to the set. Send
   `currentScore.winningSide` only on explicit completion. The relay projects a nonzero `pointDisplay`
   into the active set for display clients.
-- A session retains its principal, person, client, tournament, matchUp and submission mode. Use a new
-  session to switch between snapshots and `submitCrowdScore`. The ordinary rate and session limits apply.
+- A session retains its principal, attribution, client, tournament, matchUp and submission mode.
+  Individual scorers must start a new session to switch between snapshots and `submitCrowdScore`.
 - A session is unofficial. Only a promoted session broadcasts to `/live`, with `source: 'crowd'`,
   `sessionId` and `crowdVersion`. REST remains the source of which sessions are active and trusted.
   Demotion or cancellation retracts its cached frame. `endSession` closes the scorer's session.
