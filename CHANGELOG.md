@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.0](https://github.com/CourtHive/epixodic/compare/v3.3.0...v3.4.0) (2026-12-21)
+
+
+### Features
+
+* **relay:** accept one authorized provider feed per tournament match ([#674](https://github.com/CourtHive/epixodic/issues/674)) ([268f7c8](https://github.com/CourtHive/epixodic/commit/268f7c8e355c0e071e0d9a9601e98f060923f70f))
+
 ## [3.3.0](https://github.com/CourtHive/epixodic/compare/v3.2.0...v3.3.0) (2026-12-20)
 
 
