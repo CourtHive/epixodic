@@ -86,6 +86,35 @@ suite('crowd REST API', () => {
     expect(handled).toBe(false);
   });
 
+  it('separates feed publication, withdrawal and independent director promotion', async () => {
+    const feed = { aud: 'provider', providerFeed: true, sub: 'provider:test', providerId: 'test',
+      tournamentId: 'tour-1', matchUpIds: ['m1'], exp: Math.floor(Date.now() / 1000) + 300 };
+    await storage.createSnapshotSession({
+      sessionId: 'feed', tournamentId: feed.tournamentId, userId: feed.sub, clientId: 'feed',
+      matchUpId: 'm1', currentScore: {}, crowdScoredBy: { personId: null, verified: false, displayName: 'Venue', audience: 'provider-feed' },
+    });
+    await seed('other');
+    const call = async (claims: Record<string, unknown>, method: string, suffix: string) => {
+      const r = res();
+      const authorization = 'Bearer ' + signHs256(claims, JWT_SECRET);
+      await api.route(req(method, '/api/crowd-sessions' + suffix, { authorization }) as any, r as any);
+      return r;
+    };
+    expect((await call(feed, 'GET', '?tournamentId=other')).status).toBe(403);
+    expect(parseBody(await call(feed, 'GET', '?tournamentId=tour-1')).sessions).toHaveLength(1);
+    expect((await call(feed, 'POST', '/feed/promote')).status).toBe(403);
+    expect((await call({ sub: 'viewer', aud: 'hiveid' }, 'POST', '/feed/promote')).status).toBe(403);
+    const director = { sub: 'td', aud: 'admin', roles: ['client'], providerId: 'test',
+      providerAssociations: [{ providerId: 'test', providerRole: 'PROVIDER_ADMIN' }] };
+    expect((await call({ ...director, providerAssociations: [{ providerId: 'test', providerRole: 'DIRECTOR' }] },
+      'POST', '/feed/promote')).status).toBe(403);
+    expect((await call({ ...director, providerId: 'other' }, 'POST', '/feed/promote')).status).toBe(403);
+    expect((await call(director, 'POST', '/feed/promote')).status).toBe(200);
+    expect((await call(feed, 'POST', '/feed/demote')).status).toBe(403);
+    expect((await call({ ...feed, matchUpIds: ['other'] }, 'DELETE', '/feed')).status).toBe(403);
+    expect((await call(feed, 'DELETE', '/feed')).status).toBe(200);
+  });
+
   it('returns 401 without a bearer token', async () => {
     const r = res();
     await api.route(req('GET', '/api/crowd-sessions?matchUpId=mu-1') as any, r as any);
