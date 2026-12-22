@@ -215,10 +215,12 @@ let crowdPool: Pool | null = null;
 let crowdStorage: CrowdScoringStorage | null = null;
 let crowdInactivityScheduler: InactivityScheduler | null = null;
 if (crowdPostgresUrl) {
+  // Official finalization and inactivity must also retract the matching replay frame.
+  const crowdFanout = createTrustedCrowdFanout(io.of('/live'));
   crowdPool = new Pool({ connectionString: crowdPostgresUrl });
   try {
     await runMigrations(crowdPool);
-    crowdStorage = new CrowdScoringStorage(crowdPool);
+    crowdStorage = new CrowdScoringStorage(crowdPool, crowdFanout.retract);
     console.log('[relay] crowd-scoring storage ready (Postgres)');
   } catch (err) {
     console.error('[relay] crowd migration failed — aborting startup', err);
@@ -243,8 +245,6 @@ if (crowdPostgresUrl) {
   // Slice 3 — REST API for TMX (same JWT secret).
   const jwtSecret = process.env.JWT_SECRET?.trim();
   if (jwtSecret) {
-    // Promoted crowd sessions reach /live listeners (arena, TMX) the way tracker frames do.
-    const crowdFanout = createTrustedCrowdFanout(io.of('/live'));
     const userLimits = new UserLimits({ eventsPerSecond: 5, maxConcurrentSessions: 3 });
     attachCrowdNamespace({
       io, storage: crowdStorage, userLimits, jwtSecret, es256Keys, fanout: crowdFanout,

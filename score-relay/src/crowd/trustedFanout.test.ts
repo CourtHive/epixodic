@@ -52,6 +52,14 @@ describe('crowdSessionToScoreUpdate', () => {
     });
   });
 
+  it('replays the original score receipt even after a later promotion', () => {
+    const scoreReceivedAt = new Date('2026-12-21T17:05:00Z');
+    const later = new Date('2026-12-21T18:00:00Z');
+    const update = crowdSessionToScoreUpdate(session({ scoreReceivedAt, updatedAt: later, trustedAt: later }));
+    expect(update?.scoreReceivedAt).toBe(scoreReceivedAt.toISOString());
+    expect(crowdSessionToScoreUpdate(session())?.scoreReceivedAt).toBeUndefined();
+  });
+
   it('carries a finished session as COMPLETED with its winner', () => {
     const update = crowdSessionToScoreUpdate(session({ currentScore: { sets: SETS, winningSide: 1 } }));
     expect(update?.matchUpStatus).toBe('COMPLETED');

@@ -66,7 +66,7 @@ suite('crowd REST API', () => {
   });
 
   beforeEach(async () => {
-    await pool.query('TRUNCATE crowd.crowd_scoring_sessions');
+    await pool.query('TRUNCATE crowd.crowd_scoring_sessions, crowd.provider_feed_policy');
   });
 
   async function seed(matchUpId: string, tournamentId = 'tour-1', userId = 'user-a') {
@@ -113,6 +113,59 @@ suite('crowd REST API', () => {
     expect((await call(feed, 'POST', '/feed/demote')).status).toBe(403);
     expect((await call({ ...feed, matchUpIds: ['other'] }, 'DELETE', '/feed')).status).toBe(403);
     expect((await call(feed, 'DELETE', '/feed')).status).toBe(200);
+  });
+
+  it('limits policy control to an independent administrator and respects manual decisions on active feeds', async () => {
+    const fanout = { publish: vi.fn(), retract: vi.fn() };
+    const endpoint = createCrowdRestApi({ storage, jwtSecret: JWT_SECRET, fanout });
+    const admin = { sub: 'operator', aud: 'admin', roles: ['client'], providerId: 'venue',
+      providerAssociations: [{ providerId: 'venue', providerRole: 'PROVIDER_ADMIN' }] };
+    const call = async (change = '', claims: Record<string, unknown> = admin) => {
+      const r = res();
+      const url = '/api/crowd-sessions/provider-policy?tournamentId=t1&providerId=venue' + change;
+      const authorization = 'Bearer ' + signHs256(claims, JWT_SECRET);
+      await endpoint.route(req(change ? 'POST' : 'GET', url, { authorization }) as any, r as any);
+      return r;
+    };
+    const on = '&enabled=true';
+    expect(parseBody(await call())).toEqual({ enabled: false });
+    for (const patch of [{ aud: 'provider' }, { aud: 'hiveid' }, { providerId: 'other' }, { tournamentId: 't2' },
+      { providerSelectionRequired: true }, { providerAssociations: [] },
+      { providerAssociations: [{ providerId: 'venue', providerRole: 'DIRECTOR' }] }]) {
+      expect((await call(on, { ...admin, ...patch })).status).toBe(403);
+    }
+    expect((await call('&enabled=yes')).status).toBe(400);
+    expect((await call(on + '&enabled=false')).status).toBe(400);
+    const create = (id: string, tournamentId = 't1', userId = 'provider:venue') =>
+      storage.createSnapshotSession({ tournamentId, userId, sessionId: id, matchUpId: id, clientId: 'desk',
+        crowdScoredBy: { audience: 'provider-feed', verified: false, personId: null, displayName: 'Venue' },
+        currentScore: { sets: [] } });
+    await create('existing');
+    await create('chosen');
+    await storage.promote('chosen', 'manual');
+    await create('veto');
+    await storage.demote('veto');
+    const individual = await seed('person', 't1', 'provider:venue');
+    await storage.promote((await seed('occupied', 't1')).sessionId, 'manual');
+    await create('occupied');
+    expect(parseBody(await call(on))).toEqual({ enabled: true, changed: 1 });
+    expect(parseBody(await call())).toEqual({ enabled: true });
+    expect(parseBody(await call(on)).changed).toBe(0);
+    expect(fanout.publish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      sessionId: 'existing', trusted: true, autoPromoted: true, trustedBy: 'operator', version: 1 }));
+    for (const id of [individual.sessionId, 'veto', 'occupied']) expect((await storage.getById(id))?.trusted).toBe(false);
+    expect((await create('future')).trusted).toBe(true);
+    expect((await create('other', 't2')).trusted).toBe(false);
+    expect((await create('another', 't1', 'provider:other')).trusted).toBe(false);
+    await storage.demote('future');
+    const superadmin = { userId: 'super', roles: ['superadmin'], aud: 'admin' };
+    expect(parseBody(await call('&enabled=false', superadmin))).toEqual({ enabled: false, changed: 1 });
+    expect(fanout.retract).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: 'existing', trusted: false }));
+    expect((await storage.getById('chosen'))?.trustedBy).toBe('manual');
+    expect((await create('later')).trusted).toBe(false);
+    await call(on);
+    expect((await storage.getById('future'))?.trusted).toBe(false);
+    expect((await storage.getById('existing'))?.trusted).toBe(true);
   });
 
   it('returns 401 without a bearer token', async () => {

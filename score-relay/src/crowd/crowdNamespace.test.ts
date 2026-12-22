@@ -93,7 +93,7 @@ suite('/crowd namespace', () => {
   }
 
   beforeEach(async () => {
-    await pool.query('TRUNCATE crowd.crowd_scoring_sessions');
+    await pool.query('TRUNCATE crowd.crowd_scoring_sessions, crowd.provider_feed_policy');
     fanout.publish.mockClear();
     limits = new UserLimits({ eventsPerSecond: 5, maxConcurrentSessions: 3 });
     await startNamespace(limits);
@@ -138,6 +138,27 @@ suite('/crowd namespace', () => {
       aud: 'provider', providerId: 'test', tournamentId: 'tour-1', providerFeed: true,
       displayName: 'Venue', exp: Math.floor(Date.now() / 1000) + 3600, matchUpIds: roster,
     };
+
+    it('broadcasts the first signed snapshot, excludes personal snapshots, and keeps a manual demotion', async () => {
+      await storage.setAutoPromote('tour-1', 'provider:test', true, 'td');
+      const client = connect(mkToken('provider:test', feedClaims));
+      const person = provider();
+      try {
+        expect(await send(client, frame)).toMatchObject({ version: 1 });
+        expect(fanout.publish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+          trusted: true, autoPromoted: true, trustedBy: 'td', version: 1, pointHistory: [],
+        }));
+        expect(await send(person, { ...frame, sessionId: 'individual', matchUpId: 'mu-2' })).toMatchObject({ version: 1 });
+        expect((await storage.getById('individual'))?.trusted).toBe(false);
+        expect(fanout.publish).toHaveBeenCalledTimes(1);
+        await storage.demote(frame.sessionId);
+        expect(await send(client, { ...frame, expectedVersion: 1 })).toMatchObject({ version: 2 });
+        expect((await storage.getById(frame.sessionId))?.trusted).toBe(false);
+      } finally {
+        client.close();
+        person.close();
+      }
+    });
 
     it('admits every listed match, preserves attribution and excludes out-of-scope writes', async () => {
       const client = connect(mkToken('provider:test', feedClaims));

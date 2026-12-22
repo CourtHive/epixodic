@@ -65,6 +65,35 @@ stale observations at the producer.
 Before enabling a production feed, verify the tournament, draw, matchUp and side bindings at the source.
 The relay has no authoritative draw lookup. Its JWT scope checks cannot verify player identity or side order.
 
+### Restoring a live scoreboard
+
+On first connection send a full current snapshot for each match already in play. On reconnect,
+reconcile the publisher’s own active sessions before sending anything. Reuse the original IDs
+and stored version for a continuing match. Send a new snapshot if the scoreboard has changed.
+Use the source's current state and filter late events. Never reconstruct missing points.
+
+A listener can join the tournament and fetch its active sessions immediately. Apply only trusted
+active scores and keep the higher version for a given session. Migration 006 adds `scoreReceivedAt`
+to REST rows and promoted `/live` frames. It is the relay's last accepted score time. Both a
+replayed frame and a newly promoted score retain the original time. Rows without a known receipt
+omit the field until the next score. `updatedAt` also includes trust changes.
+
+### Tournament auto-promotion
+
+Migration 005 stores one opt-in policy per tournament and provider. Read it with
+`GET /api/crowd-sessions/provider-policy?tournamentId=...&providerId=...`. POST to the same path
+with `&enabled=true` or `&enabled=false`. Both require a separate superadmin or the selected
+provider's administrator. The flag defaults to off. It does not enable snapshot intake or grant
+a publisher any permissions.
+
+Only organization sessions whose signed principal and tournament both match can be promoted
+automatically. Existing active sessions and the first snapshot of a new session publish immediately
+unless another active crowd session is already trusted for that match. A manual decision stays with its session.
+Turning off the policy retracts only automatic promotions. The change preserves versions, point
+history and the inactivity clock. No live score or official result is submitted to CFS.
+A late snapshot rejected with `session-cancelled-by-td-finalize` ends just that session at the
+publisher. Unrelated sessions on the same socket can continue.
+
 ## Running locally
 
 ```bash

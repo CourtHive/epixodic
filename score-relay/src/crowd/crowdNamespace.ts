@@ -286,7 +286,7 @@ async function handleSubmit(
       saved = await opts.storage.appendSnapshot({ sessionId, expectedVersion, currentScore });
     }
     socket.emit('acked', { sessionId, version: saved.version });
-    if (existing) opts.fanout?.publish(saved);
+    if (existing || saved.trusted) opts.fanout?.publish(saved);
   } catch (err) {
     if (acquired) {
       opts.userLimits.releaseSession(data.userId, payload.sessionId);

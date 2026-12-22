@@ -5,6 +5,7 @@
  *
  *   GET    /api/crowd-sessions?matchUpId=...
  *   GET    /api/crowd-sessions?tournamentId=...&trustedOnly=true&activeOnly=true
+ *   GET / POST /api/crowd-sessions/provider-policy?tournamentId=...&providerId=... [&enabled=true|false]
  *   POST   /api/crowd-sessions/:sessionId/promote
  *   POST   /api/crowd-sessions/:sessionId/demote
  *   DELETE /api/crowd-sessions/:sessionId
@@ -86,6 +87,39 @@ async function handle(
   const feed = feedScope(_payload);
   if (_payload.providerFeed !== undefined && !feed) {
     respondJson(res, 403, { error: 'invalid-provider-feed' });
+    return;
+  }
+
+  if (parsed.pathname === '/api/crowd-sessions/provider-policy' && (method === 'GET' || method === 'POST')) {
+    const params = parsed.searchParams;
+    const tournamentId = params.get('tournamentId');
+    const providerId = params.get('providerId');
+    const enabled = params.get('enabled');
+    const valid = (id: string | null) => !!id?.trim() && id.length <= 256 && !id.includes('\0');
+    if (!tournamentId || !valid(tournamentId) || !valid(providerId) ||
+        ['tournamentId', 'providerId', 'enabled'].some(key => params.getAll(key).length > 1) ||
+        (method === 'POST' && enabled !== 'true' && enabled !== 'false')) {
+      respondJson(res, 400, { error: 'invalid-provider-policy' });
+      return;
+    }
+    // This key must match BOTH claims of a CFS-authorized organization feed.
+    // Setting a policy can neither mint a feed nor grant access to another provider's rows.
+    const userId = 'provider:' + providerId;
+    const operator = resolvePrincipal(_payload);
+    if (feed || !operator || !managesFeed(_payload, { userId, tournamentId })) {
+      respondJson(res, 403, { error: 'provider-feed-scope' });
+      return;
+    }
+    if (method === 'GET') {
+      respondJson(res, 200, { enabled: await opts.storage.autoPromotes(tournamentId, userId) });
+      return;
+    }
+    const changed = await opts.storage.setAutoPromote(tournamentId, userId, enabled === 'true', operator);
+    for (const session of changed) {
+      if (session.trusted) opts.fanout?.publish(session);
+      else opts.fanout?.retract(session);
+    }
+    respondJson(res, 200, { enabled: enabled === 'true', changed: changed.length });
     return;
   }
 
@@ -218,6 +252,6 @@ function parseUrl(rawUrl: string): URL {
 }
 
 function respondJson(res: ServerResponse, status: number, payload: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(payload));
 }

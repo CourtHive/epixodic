@@ -37,6 +37,8 @@ export interface ScoreUpdate {
   sessionId?: string;
   /** Version of the promoted crowd session, for ordering against REST polls. */
   crowdVersion?: number;
+  /** Original relay receipt, preserved across promotion and replay. */
+  scoreReceivedAt?: string;
 }
 
 /**
