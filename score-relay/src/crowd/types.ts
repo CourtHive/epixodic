@@ -99,6 +99,7 @@ export interface CrowdScoringSession {
   pointHistory: CrowdPoint[];
   /** TD-promoted feeds may be consumed by predictive scheduling. */
   trusted: boolean;
+  autoPromoted?: boolean;
   trustedBy?: string;
   trustedAt?: Date;
   /** Lifecycle status. */
@@ -107,6 +108,8 @@ export interface CrowdScoringSession {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  /** Last accepted score at the relay. Absent before the first score and on legacy sessions. */
+  scoreReceivedAt?: Date;
   /** HiveID-or-admin attribution, when known. See `CrowdScorerAttribution`. */
   crowdScoredBy?: CrowdScorerAttribution;
 }
