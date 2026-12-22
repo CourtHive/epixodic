@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/CourtHive/epixodic/compare/score-relay-v1.3.0...score-relay-v1.4.0) (2026-12-22)
+
+
+### Features
+
+* **score-relay:** support tournament provider promotion and preserve score receipt times ([#678](https://github.com/CourtHive/epixodic/issues/678)) ([b2cef62](https://github.com/CourtHive/epixodic/commit/b2cef6247729c6bef8f086ee1d2cbbf22d5eab1b))
+
 ## [1.3.0](https://github.com/CourtHive/epixodic/compare/score-relay-v1.2.0...score-relay-v1.3.0) (2026-12-21)
 
 
