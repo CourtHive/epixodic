@@ -4,7 +4,8 @@
  * Endpoints (all JWT-protected with HS256 shared secret):
  *
  *   GET    /api/crowd-sessions?matchUpId=...
- *   GET    /api/crowd-sessions?tournamentId=...&trustedOnly=true&activeOnly=true
+ *   GET    /api/crowd-sessions?tournamentId=...&activeOnly=true
+ *   GET    /api/crowd-sessions?tournamentId=...&trustedOnly=true&activeOnly=true   (score view)
  *   GET / POST /api/crowd-sessions/provider-policy?tournamentId=...&providerId=... [&enabled=true|false]
  *   POST   /api/crowd-sessions/:sessionId/promote
  *   POST   /api/crowd-sessions/:sessionId/demote
@@ -17,6 +18,11 @@
  * Authentication: any valid JWT issued by competition-factory-server.
  * Organization feeds require a separate administrator to manage trust.
  * Other sessions retain the existing promotion rules.
+ *
+ * Two shapes of session row. A listing without `trustedOnly`, and every promote / demote / cancel answer, is
+ * the full row: a trust or nomination flow reads who scored. `trustedOnly=true` is the read a scoreboard
+ * overlay makes, and it answers with the score view (`scoreView.ts`): only trusted sessions, and no scorer,
+ * promoter or device identity and no point history.
  */
 
 import { JwtVerificationError, resolvePrincipal, verifyJwt, type JwtPayload } from './jwtVerify.js';
@@ -25,6 +31,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { TrustedCrowdFanout } from './trustedFanout.js';
 import type { CrowdScoringStorage } from './storage.js';
 import { SessionNotFoundError } from './types.js';
+import { toScoreView } from './scoreView.js';
 import { feedScope, managesFeed, ownsFeed } from './providerFeed.js';
 import type { KeyObject } from 'node:crypto';
 import { URL } from 'node:url';
@@ -137,13 +144,16 @@ async function handle(
 
     if (matchUpId) {
       const sessions = await opts.storage.getByMatchUpId(matchUpId, { activeOnly });
-      respondJson(res, 200, { sessions });
+      respondJson(res, 200, {
+        sessions: trustedOnly ? sessions.filter(row => row.trusted).map(toScoreView) : sessions,
+      });
       return;
     }
     if (tournamentId) {
       const sessions = await opts.storage.getByTournamentId(tournamentId, { activeOnly, trustedOnly });
-      respondJson(res, 200, { sessions: feed ? sessions.filter(row =>
-        row.tournamentId === feed.tournamentId && feed.matchUpIds.has(row.matchUpId)) : sessions });
+      const visible = feed ? sessions.filter(row =>
+        row.tournamentId === feed.tournamentId && feed.matchUpIds.has(row.matchUpId)) : sessions;
+      respondJson(res, 200, { sessions: trustedOnly ? visible.map(toScoreView) : visible });
       return;
     }
     respondJson(res, 400, { error: 'matchUpId-or-tournamentId-required' });
