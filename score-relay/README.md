@@ -73,7 +73,14 @@ and stored version for a continuing match. Send a new snapshot if the scoreboard
 Use the source's current state and filter late events. Never reconstruct missing points.
 
 A listener can join the tournament and fetch its active sessions immediately. Apply only trusted
-active scores and keep the higher version for a given session. Migration 006 adds `scoreReceivedAt`
+active scores and keep the higher version for a given session.
+
+That fetch is `GET /api/crowd-sessions?tournamentId=...&activeOnly=true&trustedOnly=true`. With
+`trustedOnly=true` a listing returns only promoted sessions, each as the score view: `sessionId`,
+`matchUpId`, `tournamentId`, `status`, `trusted`, `version`, `currentScore` (`sets` and
+`winningSide`) and `scoreReceivedAt`. It carries no scorer, promoter or device identity and no
+point history. A listing without `trustedOnly` returns the full row, which a trust or nomination
+flow reads. Migration 006 adds `scoreReceivedAt`
 to REST rows and promoted `/live` frames. It is the relay's last accepted score time. Both a
 replayed frame and a newly promoted score retain the original time. Rows without a known receipt
 omit the field until the next score. `updatedAt` also includes trust changes.
