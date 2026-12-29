@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.4](https://github.com/CourtHive/epixodic/compare/score-relay-v1.4.3...score-relay-v1.4.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **score-relay:** answer trusted-only session listings with a score view ([#703](https://github.com/CourtHive/epixodic/issues/703)) ([fe02457](https://github.com/CourtHive/epixodic/commit/fe02457c71108eb09af84b4582568553ceac0312))
+
 ## [1.4.3](https://github.com/CourtHive/epixodic/compare/score-relay-v1.4.2...score-relay-v1.4.3) (2026-12-27)
 
 
