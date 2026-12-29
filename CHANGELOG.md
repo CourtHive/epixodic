@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.4](https://github.com/CourtHive/epixodic/compare/v3.5.3...v3.5.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **score-relay:** answer trusted-only session listings with a score view ([#703](https://github.com/CourtHive/epixodic/issues/703)) ([fe02457](https://github.com/CourtHive/epixodic/commit/fe02457c71108eb09af84b4582568553ceac0312))
+
 ## [3.5.3](https://github.com/CourtHive/epixodic/compare/v3.5.2...v3.5.3) (2026-12-27)
 
 
