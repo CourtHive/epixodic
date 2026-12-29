@@ -216,6 +216,92 @@ suite('crowd REST API', () => {
     expect(body.sessions.map((s: any) => s.sessionId)).toEqual([active.sessionId]);
   });
 
+  describe('session rows by read', () => {
+    const SCORE_VIEW_KEYS = ['currentScore', 'matchUpId', 'sessionId', 'status', 'tournamentId', 'trusted', 'version'];
+    const IDENTITIES = ['scorer-user', 'scorer-device', 'scorer-person', 'Scorer Name', 'td-bob'];
+
+    async function get(query: string, sub = 'desk-operator') {
+      const r = res();
+      await api.route(req('GET', '/api/crowd-sessions' + query, { authorization: bearer(sub) }) as any, r as any);
+      expect(r.status).toBe(200);
+      return r;
+    }
+
+    /** One promoted and one unpromoted session on the same tournament, each with a scorer and a point. */
+    async function seedScored() {
+      const create = (sessionId: string, matchUpId: string) =>
+        storage.createSession({
+          sessionId,
+          matchUpId,
+          tournamentId: 'tour-V',
+          userId: 'scorer-user',
+          clientId: 'scorer-device',
+          currentScore: {},
+          crowdScoredBy: { personId: 'scorer-person', displayName: 'Scorer Name', audience: 'hiveid', verified: true },
+        });
+      const point = (sessionId: string) =>
+        storage.appendPoint({
+          sessionId,
+          expectedVersion: 0,
+          point: { winner: 1, recordedAt: '2026-12-28T15:04:00.000Z' },
+          currentScore: { sets: [{ setNumber: 1, side1Score: 1, side2Score: 0 }], scoreboard: '1-0' },
+        });
+      await create('followed', 'mu-followed');
+      await create('unfollowed', 'mu-unfollowed');
+      await point('followed');
+      await point('unfollowed');
+      await storage.promote('followed', 'td-bob');
+    }
+
+    it('the trusted-only tournament listing is the score view: no identity, no point history', async () => {
+      await seedScored();
+      const r = await get('?tournamentId=tour-V&activeOnly=true&trustedOnly=true');
+      const { sessions } = parseBody(r);
+      expect(sessions).toHaveLength(1);
+      const [row] = sessions;
+      expect(Object.keys(row).filter((key) => key !== 'scoreReceivedAt').sort()).toEqual(SCORE_VIEW_KEYS);
+      expect(row).toMatchObject({
+        sessionId: 'followed',
+        matchUpId: 'mu-followed',
+        tournamentId: 'tour-V',
+        status: 'active',
+        trusted: true,
+        version: 1,
+        currentScore: { sets: [{ setNumber: 1, side1Score: 1, side2Score: 0 }] },
+      });
+      for (const value of IDENTITIES) expect(r.body).not.toContain(value);
+    });
+
+    it('a listing without trustedOnly keeps the full row a trust flow reads', async () => {
+      await seedScored();
+      const { sessions } = parseBody(await get('?tournamentId=tour-V&activeOnly=true', 'td-bob'));
+      expect(sessions.map((s: any) => s.sessionId).sort()).toEqual(['followed', 'unfollowed']);
+      const followed = sessions.find((s: any) => s.sessionId === 'followed');
+      expect(followed.userId).toBe('scorer-user');
+      expect(followed.crowdScoredBy).toEqual({
+        personId: 'scorer-person',
+        displayName: 'Scorer Name',
+        audience: 'hiveid',
+        verified: true,
+      });
+      expect(followed.pointHistory).toHaveLength(1);
+      expect(followed.trustedBy).toBe('td-bob');
+    });
+
+    it('trustedOnly on a matchUp listing returns only promoted sessions, as the score view', async () => {
+      await seedScored();
+      const promoted = await get('?matchUpId=mu-followed&trustedOnly=true');
+      expect(parseBody(promoted).sessions.map((s: any) => Object.keys(s).filter((k) => k !== 'scoreReceivedAt').sort()))
+        .toEqual([SCORE_VIEW_KEYS]);
+      for (const value of IDENTITIES) expect(promoted.body).not.toContain(value);
+
+      expect(parseBody(await get('?matchUpId=mu-unfollowed&trustedOnly=true')).sessions).toEqual([]);
+      const full = parseBody(await get('?matchUpId=mu-unfollowed', 'td-bob')).sessions;
+      expect(full).toHaveLength(1);
+      expect(full[0].userId).toBe('scorer-user');
+    });
+  });
+
   it('GET without matchUpId or tournamentId returns 400', async () => {
     const r = res();
     await api.route(req('GET', '/api/crowd-sessions', { authorization: bearer('td-bob') }) as any, r as any);
