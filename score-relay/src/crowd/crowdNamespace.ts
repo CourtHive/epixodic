@@ -55,7 +55,7 @@ export interface CrowdNamespaceOptions {
   /** Shared HS256 secret matching competition-factory-server's JWT_SECRET (legacy verify path). */
   jwtSecret: string;
   /** ES256 public keys by `kid` (dual-accept during the signing migration). */
-  es256Keys?: Map<string, KeyObject>;
+  publicKeys?: Map<string, KeyObject>;
   /** Puts each point of a promoted session on `/live`. */
   fanout?: TrustedCrowdFanout;
   allowProviderSnapshots?: boolean;
@@ -127,7 +127,7 @@ export function attachCrowdNamespace(opts: CrowdNamespaceOptions): Namespace {
     try {
       payload = verifyJwt(
         token,
-        { hsSecret: opts.jwtSecret, es256Keys: opts.es256Keys },
+        { hsSecret: opts.jwtSecret, publicKeys: opts.publicKeys },
         { expectedAudiences: ['admin', 'hiveid', 'provider', 'score'] },
       );
     } catch (err) {

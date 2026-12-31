@@ -5,12 +5,12 @@
  */
 
 import { asChatEvent, asPublishedMessage, createChatEventHandler, createChatPublishHandler } from './chatPublish.js';
-import { attachChatNamespace, loadChatKeys, type ChatJoinAnswer } from './chatNamespace.js';
+import { attachChatNamespace, loadChatKeys, verifyRoomToken, type ChatJoinAnswer } from './chatNamespace.js';
 import { io as ioClient, type Socket as ClientSocket } from 'socket.io-client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer, type Server as HttpServer } from 'node:http';
 import { generateKeyPairSync, type KeyObject } from 'node:crypto';
-import { signEs256 } from '../crowd/jwtVerify.js';
+import { signAsymmetric } from '../crowd/jwtVerify.js';
 import { Server as IoServer } from 'socket.io';
 
 const KID = 'ams-chat-test';
@@ -27,7 +27,7 @@ function roomToken(
   claims: Record<string, unknown> = {},
   { key = amsKeys.privateKey, kid = KID }: { key?: KeyObject; kid?: string } = {},
 ): string {
-  return signEs256({ aud: 'chat', sub: 'user-a', tid: T, exp: nowSeconds() + 600, ...claims }, key, kid);
+  return signAsymmetric({ aud: 'chat', sub: 'user-a', tid: T, exp: nowSeconds() + 600, ...claims }, key, kid);
 }
 
 const message = (overrides: Record<string, unknown> = {}) => ({
@@ -329,5 +329,37 @@ describe('loadChatKeys', () => {
   it('is empty without both the key and its kid', () => {
     expect(loadChatKeys({} as NodeJS.ProcessEnv).size).toBe(0);
     expect(loadChatKeys({ AMS_JWT_KID: KID } as NodeJS.ProcessEnv).size).toBe(0);
+  });
+
+  it('takes a P-384 key, and a room token signed with it (ES384) opens the room', () => {
+    const p384 = generateKeyPairSync('ec', { namedCurve: 'P-384' });
+    const keys = loadChatKeys({
+      AMS_JWT_PUBLIC_KEY: p384.publicKey.export({ type: 'spki', format: 'pem' }) as string,
+      AMS_JWT_KID: 'ams-384',
+    } as NodeJS.ProcessEnv);
+    expect([...keys.keys()]).toEqual(['ams-384']);
+
+    const token = roomToken({}, { key: p384.privateKey, kid: 'ams-384' });
+    expect(JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString()).alg).toBe('ES384');
+    expect(verifyRoomToken(token, keys)).toEqual({ tournamentId: T, userId: 'user-a', admin: false });
+    // The same token under the name of a P-256 key is refused by that key's method.
+    const p256Keys = new Map<string, KeyObject>([['ams-384', amsKeys.publicKey]]);
+    expect(() => verifyRoomToken(token, p256Keys)).toThrowError(/algorithm-key-mismatch:ES384$/);
+  });
+
+  it('leaves out a key of a shape that is not accepted, with one log line', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const p521 = generateKeyPairSync('ec', { namedCurve: 'P-521' });
+      const keys = loadChatKeys({
+        AMS_JWT_PUBLIC_KEY: p521.publicKey.export({ type: 'spki', format: 'pem' }) as string,
+        AMS_JWT_KID: 'ams-521',
+      } as NodeJS.ProcessEnv);
+      expect(keys.size).toBe(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toContain('public key "ams-521" is ec secp521r1');
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

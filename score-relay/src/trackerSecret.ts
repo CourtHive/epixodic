@@ -1,6 +1,6 @@
 /**
  * The HS256 secret /tracker verifies against — the same CFS `JWT_SECRET` that /crowd and the crowd REST API read,
- * so every relay surface shares one trust root (ES256 keys are already shared via `loadEs256Keys`).
+ * so every relay surface shares one trust root (public keys are already shared via `loadVerificationKeys`).
  *
  * `TRACKER_JWT_SECRET` predates that: a second copy of `JWT_SECRET` that was only ever meant to equal it. A copy
  * can drift, and a rename that leaves it unset on one host turns /tracker into anonymous-admin. It is still read,
