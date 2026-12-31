@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 import {
   JwtVerificationError,
   normalizeAudiences,
