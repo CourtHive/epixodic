@@ -98,7 +98,7 @@ export function createRelay(io: Server, config: RelayConfig): void {
     }
     try {
       (socket.data as TrackerSocketData) = verifyTrackerToken(token, config.trackerJwtSecret, {
-        es256Keys: config.es256Keys,
+        publicKeys: config.publicKeys,
       });
       next();
     } catch (err) {

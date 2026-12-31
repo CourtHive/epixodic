@@ -35,7 +35,7 @@ export interface VerifyTrackerOptions {
   /** Override now() for tests, seconds since epoch. */
   now?: number;
   /** ES256 public keys by `kid` (dual-accept during the signing migration). */
-  es256Keys?: Map<string, KeyObject>;
+  publicKeys?: Map<string, KeyObject>;
 }
 
 /**
@@ -55,7 +55,7 @@ export function verifyTrackerToken(
   try {
     payload = verifyJwt(
       token,
-      { hsSecret: jwtSecret, es256Keys: options.es256Keys },
+      { hsSecret: jwtSecret, publicKeys: options.publicKeys },
       { now: options.now, expectedAudiences: ['admin', 'score'] },
     );
   } catch (err) {

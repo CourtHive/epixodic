@@ -40,7 +40,7 @@ export interface CrowdRestApiOptions {
   storage: CrowdScoringStorage;
   jwtSecret: string;
   /** ES256 public keys by `kid` (dual-accept during the signing migration). */
-  es256Keys?: Map<string, KeyObject>;
+  publicKeys?: Map<string, KeyObject>;
   /** Puts a promoted session's score on `/live` (and takes it off on demote / cancel). */
   fanout?: TrustedCrowdFanout;
   logger?: (message: string) => void;
@@ -64,7 +64,7 @@ export function createCrowdRestApi(opts: CrowdRestApiOptions): CrowdRestApi {
       const url = req.url ?? '';
       if (!url.startsWith('/api/crowd-sessions')) return false;
 
-      const auth = authenticate(req, opts.jwtSecret, opts.es256Keys);
+      const auth = authenticate(req, opts.jwtSecret, opts.publicKeys);
       if (!auth.ok) {
         respondJson(res, 401, { error: auth.reason });
         return true;
@@ -241,7 +241,7 @@ interface AuthError {
 function authenticate(
   req: IncomingMessage,
   secret: string,
-  es256Keys?: Map<string, KeyObject>,
+  publicKeys?: Map<string, KeyObject>,
 ): AuthOk | AuthError {
   const header = req.headers.authorization;
   if (typeof header !== 'string' || !header.startsWith('Bearer ')) {
@@ -249,7 +249,7 @@ function authenticate(
   }
   const token = header.slice('Bearer '.length).trim();
   try {
-    return { ok: true, payload: verifyJwt(token, { hsSecret: secret, es256Keys }) };
+    return { ok: true, payload: verifyJwt(token, { hsSecret: secret, publicKeys }) };
   } catch (err) {
     const reason = err instanceof JwtVerificationError ? err.reason : 'bad-token';
     return { ok: false, reason };

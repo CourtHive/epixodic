@@ -17,7 +17,7 @@
  * a client whose token has expired re-mints one from AMS when it next has to join (after a reconnect).
  */
 
-import { JwtVerificationError, verifyEs256 } from '../crowd/jwtVerify.js';
+import { JwtVerificationError, isAcceptedKey, verifyAsymmetric } from '../crowd/jwtVerify.js';
 import { createPublicKey, type KeyObject } from 'node:crypto';
 import type { Namespace, Server, Socket } from 'socket.io';
 
@@ -61,13 +61,17 @@ export interface ChatDelivery {
 /**
  * AMS's public verify key from the environment (`AMS_JWT_PUBLIC_KEY` + `AMS_JWT_KID`), kept apart from CFS's
  * `JWT_PUBLIC_KEY`: a CFS-signed token must never open a chat room, and an AMS room token must never pass as a CFS
- * session. Tolerates literal `\n` in the PEM. Empty when unconfigured.
+ * session. Tolerates literal `\n` in the PEM. Empty when unconfigured, and when the key is of a shape that is not
+ * accepted (P-256 for ES256 and P-384 for ES384 are; `isAcceptedKey` logs the refusal).
  */
 export function loadChatKeys(env: NodeJS.ProcessEnv = process.env): Map<string, KeyObject> {
   const keys = new Map<string, KeyObject>();
   const pem = env.AMS_JWT_PUBLIC_KEY?.trim();
   const kid = env.AMS_JWT_KID?.trim();
-  if (pem && kid) keys.set(kid, createPublicKey(pem.replace(/\\n/g, '\n')));
+  if (pem && kid) {
+    const key = createPublicKey(pem.replace(/\\n/g, '\n'));
+    if (isAcceptedKey(key, kid)) keys.set(kid, key);
+  }
   return keys;
 }
 
@@ -78,7 +82,7 @@ export function verifyRoomToken(
   now?: number,
 ): { tournamentId?: string; userId: string; admin: boolean } {
   if (typeof token !== 'string') throw new JwtVerificationError('token-required');
-  const claims = verifyEs256(token, keys, { expectedAudiences: [CHAT_AUDIENCE], now });
+  const claims = verifyAsymmetric(token, keys, { expectedAudiences: [CHAT_AUDIENCE], now });
   const tournamentId = typeof claims.tid === 'string' && claims.tid ? claims.tid : undefined;
   const userId = typeof claims.sub === 'string' ? claims.sub : '';
   const admin = claims.adm === true;

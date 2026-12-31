@@ -9,13 +9,13 @@ import { createTrustedCrowdFanout } from './crowd/trustedFanout.js';
 import { attachCrowdNamespace } from './crowd/crowdNamespace.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createProjectionIntake } from './projectionIntake.js';
+import { loadVerificationKeys } from './crowd/jwtVerify.js';
 import { runMigrations } from './crowd/migrationRunner.js';
 import { resolveClientIpHeader } from './clientAddress.js';
 import { resolveTrackerSecret } from './trackerSecret.js';
 import { CrowdScoringStorage } from './crowd/storage.js';
 import { configurePersistence } from './persistence.js';
 import { createRelay, getMetrics } from './relay.js';
-import { loadEs256Keys } from './crowd/jwtVerify.js';
 import { UserLimits } from './crowd/userLimits.js';
 import type { RelayConfig } from './types.js';
 import { applyCorsHeaders } from './cors.js';
@@ -26,7 +26,7 @@ import { Pool } from 'pg';
 // ES256 public keys for dual-accept verification during the signing migration.
 // Read once from the shared env (same JWT_PUBLIC_KEY/JWT_KID the co-located CFS
 // signer publishes); empty until keys are provisioned, then dual-accept begins.
-const es256Keys = loadEs256Keys();
+const publicKeys = loadVerificationKeys();
 
 // /tracker verifies against JWT_SECRET, the trust root /crowd uses; TRACKER_JWT_SECRET is a deprecated override.
 const trackerSecret = resolveTrackerSecret();
@@ -43,7 +43,7 @@ const config: RelayConfig = {
   upstreamRelayUrl: process.env.UPSTREAM_RELAY_URL?.trim() || undefined,
   upstreamRelayToken: process.env.UPSTREAM_RELAY_TOKEN?.trim() || undefined,
   trackerJwtSecret: trackerSecret.secret,
-  es256Keys,
+  publicKeys,
   trackerRequireAuth: process.env.TRACKER_REQUIRE_AUTH === 'true',
   trackerMaxEventsPerSecond: parseFloat(process.env.TRACKER_MAX_EVENTS_PER_SECOND || '10'),
   clientIpHeader: resolveClientIpHeader(process.env.CLIENT_IP_HEADER),
@@ -247,14 +247,14 @@ if (crowdPostgresUrl) {
   if (jwtSecret) {
     const userLimits = new UserLimits({ eventsPerSecond: 5, maxConcurrentSessions: 3 });
     attachCrowdNamespace({
-      io, storage: crowdStorage, userLimits, jwtSecret, es256Keys, fanout: crowdFanout,
+      io, storage: crowdStorage, userLimits, jwtSecret, publicKeys, fanout: crowdFanout,
       allowProviderSnapshots: process.env.CROWD_PROVIDER_SNAPSHOTS === 'true',
     });
     console.log(
-      `[relay] /crowd namespace ready (individual: 5/s, 3 sessions. Provider feed: 50/s/tournament, 100/s/provider. ES256 keys: ${es256Keys.size})`,
+      `[relay] /crowd namespace ready (individual: 5/s, 3 sessions. Provider feed: 50/s/tournament, 100/s/provider. public keys: ${publicKeys.size})`,
     );
 
-    crowdRestApi = createCrowdRestApi({ storage: crowdStorage, jwtSecret, es256Keys, fanout: crowdFanout });
+    crowdRestApi = createCrowdRestApi({ storage: crowdStorage, jwtSecret, publicKeys, fanout: crowdFanout });
     console.log('[relay] crowd REST API ready: GET/POST/DELETE /api/crowd-sessions/* (JWT bearer required)');
   } else {
     console.warn('[relay] /crowd namespace + REST API disabled (set JWT_SECRET to enable)');
