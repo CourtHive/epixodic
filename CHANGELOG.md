@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.6.0](https://github.com/CourtHive/epixodic/compare/v3.5.4...v3.6.0) (2026-12-31)
+
+
+### Features
+
+* **score-relay:** accept ES384 tokens; the method is read off the key ([#709](https://github.com/CourtHive/epixodic/issues/709)) ([a3f40c0](https://github.com/CourtHive/epixodic/commit/a3f40c08a2a4abb207de8d2c3f314772b574356f))
+
+
+### Bug Fixes
+
+* **deps:** update courthive-components to 8.9.0 ([#708](https://github.com/CourtHive/epixodic/issues/708)) ([06af09a](https://github.com/CourtHive/epixodic/commit/06af09af85e947f1ff9ce93788eff6f5a447a6c0))
+
 ## [3.5.4](https://github.com/CourtHive/epixodic/compare/v3.5.3...v3.5.4) (2026-12-29)
 
 
