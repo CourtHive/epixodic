@@ -36,6 +36,52 @@ export interface JwtPayload {
   [key: string]: unknown;
 }
 
+/**
+ * The signing methods an asymmetric key may use, one row per accepted key
+ * shape: the method's name and the digest it signs over. The method always
+ * follows the KEY (the public key found by `kid`) and is never taken from the
+ * token, so a token cannot choose how it is checked. A key of any other shape
+ * verifies nothing.
+ */
+export interface KeyRule {
+  alg: 'ES256' | 'ES384';
+  digest: 'sha256' | 'sha384';
+}
+
+const RULE_BY_EC_CURVE = new Map<string, KeyRule>([
+  ['prime256v1', { alg: 'ES256', digest: 'sha256' }],
+  ['secp384r1', { alg: 'ES384', digest: 'sha384' }],
+]);
+
+const ASYMMETRIC_ALGORITHMS: readonly unknown[] = [...RULE_BY_EC_CURVE.values()].map((rule) => rule.alg);
+
+/** The accepted key shapes in words, for a refusal message. */
+const ACCEPTED_KEYS = 'EC P-256 (ES256) and EC P-384 (ES384)';
+
+/** The method and digest `key` signs and verifies with, or undefined when its shape is not accepted. */
+export function ruleForKey(key: KeyObject): KeyRule | undefined {
+  if (key.asymmetricKeyType !== 'ec') return undefined;
+  return RULE_BY_EC_CURVE.get(key.asymmetricKeyDetails?.namedCurve ?? '');
+}
+
+/** A key's shape in words ("ec secp521r1", "rsa"). Never key material. */
+function describeKey(key: KeyObject): string {
+  return [key.asymmetricKeyType ?? key.type, key.asymmetricKeyDetails?.namedCurve].filter(Boolean).join(' ');
+}
+
+/**
+ * Whether a configured public key may verify tokens. A key of a shape that is
+ * not accepted is refused when the keys are loaded, with one log line, so the
+ * relay says at start why tokens naming that key will fail.
+ */
+export function isAcceptedKey(key: KeyObject, kid: string): boolean {
+  if (ruleForKey(key)) return true;
+  console.warn(
+    `[relay] public key "${kid}" is ${describeKey(key)}; accepted: ${ACCEPTED_KEYS}. Tokens naming it are refused.`,
+  );
+  return false;
+}
+
 export class JwtVerificationError extends Error {
   constructor(public readonly reason: string) {
     super(`jwt verification failed: ${reason}`);
@@ -112,15 +158,18 @@ function checkClaims(payload: JwtPayload, options: VerifyOptions): JwtPayload {
 }
 
 /**
- * ES256 verifier — Phase 1 signing decoupling
+ * Asymmetric verifier — Phase 1 signing decoupling
  * (Mentat/planning/JWT_SIGNING_AUTHORITY_DECOUPLING.md, step 2).
  *
- * Verifies an ES256 JWT against the public key resolved by its `kid` header.
- * JWT ES256 signatures are raw r||s (IEEE-P1363), so `dsaEncoding` is pinned
- * accordingly (node's default expects DER). Fail-closed: an absent/unknown kid
- * or a missing key rejects — the verifier never falls back to a weaker check.
+ * Verifies an ES256 or ES384 JWT against the public key resolved by its `kid`
+ * header. The method is the KEY's (`ruleForKey`): a token whose header names
+ * another method than its key calls for is refused, so the header only ever
+ * selects a key and never how that key is used. JWT ECDSA signatures are raw
+ * r||s (IEEE-P1363), so `dsaEncoding` is pinned accordingly (node's default
+ * expects DER). Fail-closed: an absent/unknown kid or a missing key rejects —
+ * the verifier never falls back to a weaker check.
  */
-export function verifyEs256(
+export function verifyAsymmetric(
   token: string,
   publicKeys: Map<string, KeyObject>,
   options: VerifyOptions = {},
@@ -133,7 +182,7 @@ export function verifyEs256(
   const [headerB64, payloadB64, signatureB64] = parts;
 
   const header = parseJsonSegment(headerB64, 'header');
-  if (header.alg !== 'ES256') {
+  if (!ASYMMETRIC_ALGORITHMS.includes(header.alg)) {
     throw new JwtVerificationError(`unsupported-algorithm:${String(header.alg)}`);
   }
   if (header.typ && header.typ !== 'JWT') {
@@ -142,6 +191,11 @@ export function verifyEs256(
   const kid = typeof header.kid === 'string' ? header.kid : undefined;
   const key = kid ? publicKeys.get(kid) : undefined;
   if (!key) throw new JwtVerificationError('unknown-key');
+  const rule = ruleForKey(key);
+  if (!rule) throw new JwtVerificationError('unsupported-key');
+  if (rule.alg !== header.alg) {
+    throw new JwtVerificationError(`algorithm-key-mismatch:${String(header.alg)}`);
+  }
 
   let signature: Buffer;
   try {
@@ -152,7 +206,7 @@ export function verifyEs256(
   const data = Buffer.from(`${headerB64}.${payloadB64}`);
   let ok = false;
   try {
-    ok = cryptoVerify('sha256', data, { key, dsaEncoding: 'ieee-p1363' }, signature);
+    ok = cryptoVerify(rule.digest, data, { key, dsaEncoding: 'ieee-p1363' }, signature);
   } catch {
     ok = false;
   }
@@ -166,8 +220,8 @@ export function verifyEs256(
 export interface DualAcceptKeys {
   /** Legacy shared HS256 secret (CFS `JWT_SECRET`). */
   hsSecret?: string;
-  /** ES256 public keys by `kid` (from `loadEs256Keys`). */
-  es256Keys?: Map<string, KeyObject>;
+  /** Public keys by `kid` (from `loadVerificationKeys`): P-256 for ES256, P-384 for ES384. */
+  publicKeys?: Map<string, KeyObject>;
 }
 
 /**
@@ -186,8 +240,10 @@ export function resolvePrincipal(payload: JwtPayload): string | undefined {
 
 /**
  * Dual-accept verifier for the HS256 → ES256 migration: dispatch by the token's
- * `alg` header — ES256 against the JWKS public keys, HS256 against the legacy
- * secret — and hard-reject `alg: none` / any other algorithm (downgrade guard).
+ * `alg` header — ES256 and ES384 against the JWKS public keys, HS256 against the
+ * legacy secret — and hard-reject `alg: none` / any other algorithm (downgrade
+ * guard). The header only routes: an asymmetric token is then held to the
+ * method its key calls for (`verifyAsymmetric`).
  * Mirrors the CFS-side `verifyJwt` so both trust roots enforce one policy.
  */
 export function verifyJwt(token: string, keys: DualAcceptKeys, options: VerifyOptions = {}): JwtPayload {
@@ -198,11 +254,11 @@ export function verifyJwt(token: string, keys: DualAcceptKeys, options: VerifyOp
   if (parts.length !== 3) throw new JwtVerificationError('malformed-token');
 
   const header = parseJsonSegment(parts[0], 'header');
-  if (header.alg === 'ES256') {
-    if (!keys.es256Keys || keys.es256Keys.size === 0) {
-      throw new JwtVerificationError('es256-unavailable');
+  if (ASYMMETRIC_ALGORITHMS.includes(header.alg)) {
+    if (!keys.publicKeys || keys.publicKeys.size === 0) {
+      throw new JwtVerificationError('public-key-unavailable');
     }
-    return verifyEs256(token, keys.es256Keys, options);
+    return verifyAsymmetric(token, keys.publicKeys, options);
   }
   if (header.alg === 'HS256') {
     // Step 4 drain toggle: once ES256 tokens have drained in, JWT_ACCEPT_HS256=false
@@ -215,22 +271,26 @@ export function verifyJwt(token: string, keys: DualAcceptKeys, options: VerifyOp
 }
 
 /**
- * Load ES256 public verify keys from the environment (the relay shares CFS's
+ * Load public verify keys from the environment (the relay shares CFS's
  * `.env` via ecosystem.config.js, so it reads the same `JWT_PUBLIC_KEY`/`JWT_KID`
  * the signer publishes — no JWKS HTTP fetch needed while co-located; that
  * becomes the upgrade when the signer moves to a remote service). Tolerates
  * literal `\n` in PEM env values. Returns an empty map when unconfigured
- * (dual-accept then falls through to HS256).
+ * (dual-accept then falls through to HS256). A key of a shape that is not
+ * accepted is left out, with one log line (`isAcceptedKey`).
  */
-export function loadEs256Keys(env: NodeJS.ProcessEnv = process.env): Map<string, KeyObject> {
+export function loadVerificationKeys(env: NodeJS.ProcessEnv = process.env): Map<string, KeyObject> {
   const keys = new Map<string, KeyObject>();
   const add = (pem?: string, kid?: string): void => {
     if (!pem || !kid) return;
+    let key: KeyObject;
     try {
-      keys.set(kid, createPublicKey(pem.replace(/\\n/g, '\n')));
+      key = createPublicKey(pem.replace(/\\n/g, '\n'));
     } catch {
       // Skip an unparseable key rather than crashing the relay; HS256 still works.
+      return;
     }
+    if (isAcceptedKey(key, kid)) keys.set(kid, key);
   };
   add(env.JWT_PUBLIC_KEY, env.JWT_KID);
   add(env.JWT_PUBLIC_KEY_PREVIOUS, env.JWT_KID_PREVIOUS);
@@ -265,13 +325,16 @@ export function signHs256(payload: JwtPayload, secret: string): string {
 }
 
 /**
- * Test-only helper to mint ES256 tokens (raw r||s signature). Production
- * score-relay never mints — the signer is competition-factory-server.
+ * Test-only helper to mint ES256 or ES384 tokens (raw r||s signature), by the
+ * key's own method. Production score-relay never mints — the signer is the
+ * identity provider.
  */
-export function signEs256(payload: JwtPayload, privateKey: KeyObject, kid: string): string {
-  const header = base64UrlEncode(JSON.stringify({ alg: 'ES256', typ: 'JWT', kid }));
+export function signAsymmetric(payload: JwtPayload, privateKey: KeyObject, kid: string): string {
+  const rule = ruleForKey(privateKey);
+  if (!rule) throw new Error(`cannot sign with a ${describeKey(privateKey)} key; accepted: ${ACCEPTED_KEYS}`);
+  const header = base64UrlEncode(JSON.stringify({ alg: rule.alg, typ: 'JWT', kid }));
   const body = base64UrlEncode(JSON.stringify(payload));
-  const signature = cryptoSign('sha256', Buffer.from(`${header}.${body}`), {
+  const signature = cryptoSign(rule.digest, Buffer.from(`${header}.${body}`), {
     key: privateKey,
     dsaEncoding: 'ieee-p1363',
   });
