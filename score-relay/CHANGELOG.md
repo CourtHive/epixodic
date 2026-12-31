@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/CourtHive/epixodic/compare/score-relay-v1.4.4...score-relay-v1.5.0) (2026-12-31)
+
+
+### Features
+
+* **score-relay:** accept ES384 tokens; the method is read off the key ([#709](https://github.com/CourtHive/epixodic/issues/709)) ([a3f40c0](https://github.com/CourtHive/epixodic/commit/a3f40c08a2a4abb207de8d2c3f314772b574356f))
+
 ## [1.4.4](https://github.com/CourtHive/epixodic/compare/score-relay-v1.4.3...score-relay-v1.4.4) (2026-12-29)
 
 
